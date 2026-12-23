@@ -10,12 +10,27 @@
 ## ความคืบหน้า
 | ขั้น | สถานะ |
 |---|---|
-| 1. Logger | เขียนแล้ว รอทดสอบใน Unity |
-| 2. Perlin | ยังไม่เริ่ม |
+| 1. Logger | ใช้งานได้ใน Unity |
+| 2. Perlin | เขียนแล้ว รอทดสอบใน Unity |
+| 3. WFC และเส้นทางไปถึงบอส | ยังไม่เริ่ม |
+
+## ทดสอบอัตโนมัติ
+Window > General > Test Runner > EditMode > Run All (38 ข้อ)
+
+## Perlin: ภาพใหญ่ของแผนที่ใต้ดิน
+**ดูแผนที่:** เมนู Hollow Choir > World > Underground preview แล้วกด Generate (ไม่ต้องกด Play)
+
+![แผนที่ใต้ดินจาก seed 20261223](docs/underground-preview.png)
+
+สีเข้ม = หิน, สีอ่อน = พื้นว่าง, น้ำเงิน = น้ำ, จุดสว่าง = แร่ (สีใช้ดูใน Editor เท่านั้น)
+
+**ดู log:** ใส่ Chunk เป็น (0, 0) แล้วกดปุ่มด้านล่างเพื่อดูกรณีปกติ ใส่ (99, 0) เพื่อดู ERROR ของ chunk ที่อยู่นอกโลก
+
+**ปรับแผนที่:** แก้ `Assets/StreamingAssets/Config/underground.json` แล้วกด Generate ใหม่ ค่า `rock`, `water` และ `amount` เป็นสัดส่วนพื้นที่ เช่น 0.65 = ประมาณ 65%
+
+แผนที่ขึ้นกับ seed และไฟล์นี้เท่านั้น การแก้ไฟล์จึงทำให้โลกเดิมเปลี่ยนไปด้วย
 
 ## Logger
-**ทดสอบอัตโนมัติ:** Window > General > Test Runner > EditMode > Run All
-
 **ทดสอบด้วยมือ:** กด Play แล้วเลือกเมนู Hollow Choir > Log > Write sample logs จากนั้นเลือก Open log folder ตัวอย่างนี้มี ERROR สองรายการโดยตั้งใจ
 
 **ใช้ในโค้ด**

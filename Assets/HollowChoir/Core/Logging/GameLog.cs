@@ -33,6 +33,9 @@ namespace HollowChoir.Logging
         /// <summary>เปลี่ยนได้เฉพาะในเทสต์</summary>
         internal static Func<DateTime> Clock = () => DateTime.UtcNow;
 
+        /// <summary>false = ยังไม่มีปลายทาง log จะถูกพักไว้ก่อน</summary>
+        public static bool IsConfigured => _settings != null;
+
         public static ModuleLog For(string module)
         {
             if (string.IsNullOrWhiteSpace(module)) throw new ArgumentException("Module name is required", nameof(module));

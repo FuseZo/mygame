@@ -16,6 +16,12 @@ namespace HollowChoir.Game
 
         static string SettingsPath => Path.Combine(Application.streamingAssetsPath, "Config", "logging.json");
 
+        /// <summary>เปิด Logger ถ้ายังไม่เปิด ใช้กับเครื่องมือใน Editor ที่ทำงานโดยไม่ได้กด Play</summary>
+        public static void EnsureStarted()
+        {
+            if (!GameLog.IsConfigured) Boot();
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Boot()
         {
