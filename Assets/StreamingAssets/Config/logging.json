@@ -1,0 +1,10 @@
+{
+    "defaultLevel": "DEBUG",
+    "consoleLevel": "INFO",
+    "maxPerSecondPerCallSite": 20,
+    "maxFileBytes": 5242880,
+    "maxFiles": 10,
+    "modules": [
+        { "name": "Unity", "level": "INFO" }
+    ]
+}

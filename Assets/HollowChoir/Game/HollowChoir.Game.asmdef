@@ -1,0 +1,7 @@
+{
+    "name": "HollowChoir.Game",
+    "rootNamespace": "HollowChoir.Game",
+    "references": ["HollowChoir.Core"],
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

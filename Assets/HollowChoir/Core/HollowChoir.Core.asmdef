@@ -1,0 +1,7 @@
+{
+    "name": "HollowChoir.Core",
+    "rootNamespace": "HollowChoir",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
