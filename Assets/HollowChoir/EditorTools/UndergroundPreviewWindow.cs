@@ -8,17 +8,17 @@ using UnityEngine;
 
 namespace HollowChoir.EditorTools
 {
-    /// <summary>หน้าต่างดูแผนที่ใต้ดินจาก seed ใช้ได้โดยไม่ต้องกด Play</summary>
+    /// <summary>หน้าต่างดูแผนที่ใต้ดินจาก seed ทั้งใบหรือระยะใกล้ ใช้ได้โดยไม่ต้องกด Play</summary>
     sealed class UndergroundPreviewWindow : EditorWindow
     {
         const int TextureSize = 512;
+        const int TilePixels = 8;
 
         static readonly ModuleLog Log = GameLog.For("WorldPreview");
 
         [SerializeField] long _seed = 20261223;
         [SerializeField] Vector2Int _chunk;
-        UndergroundConfig _config;
-        UndergroundMap _map;
+        UndergroundWorld _world;
         Texture2D _texture;
         string _message = "Press Generate";
         MessageType _messageType = MessageType.Info;
@@ -46,13 +46,16 @@ namespace HollowChoir.EditorTools
             EditorGUILayout.EndHorizontal();
 
             _chunk = EditorGUILayout.Vector2IntField("Chunk", _chunk);
-            using (new EditorGUI.DisabledScope(_map == null))
+            using (new EditorGUI.DisabledScope(_world == null))
             {
-                if (GUILayout.Button("Generate this chunk and log it")) clicked = GenerateChunk;
+                EditorGUILayout.BeginHorizontal();
+                if (GUILayout.Button("Show tiles at this chunk")) clicked = ShowTiles;
+                if (GUILayout.Button("Show whole world")) clicked = ShowWorld;
+                EditorGUILayout.EndHorizontal();
             }
 
             EditorGUILayout.HelpBox(_message, _messageType);
-            if (_map != null)
+            if (_world != null)
             {
                 DrawLegend();
                 GUI.DrawTexture(GUILayoutUtility.GetRect(100, 4000, 100, 4000), _texture, ScaleMode.ScaleToFit);
@@ -76,16 +79,45 @@ namespace HollowChoir.EditorTools
             if (!Application.isPlaying) GameLog.SetWorldSeed(_seed);
             Log.Received("Generate button", new { seed = _seed });
 
-            _map = null;
-            if (!UndergroundConfigLoader.TryLoad(out _config))
+            Stopwatch timer = Stopwatch.StartNew();
+            if (!UndergroundLoader.TryCreateWorld(_seed, out _world))
             {
-                Show("underground.json cannot be used. See the ERROR in the log.", MessageType.Error);
+                Show("The underground files cannot be used. See the ERROR in the log.", MessageType.Error);
                 return;
             }
 
-            Stopwatch timer = Stopwatch.StartNew();
-            var map = new UndergroundMap(_config, _seed);
-            Color32[] pixels = UndergroundPreview.Render(map, _config, TextureSize, out string summary);
+            ShowWorld();
+            Log.Info("Preview ready", new { seed = _seed, ms = timer.ElapsedMilliseconds, summary = _message });
+        }
+
+        void ShowWorld()
+        {
+            SetPixels(UndergroundPreview.RenderWorld(_world, TextureSize, out string summary));
+            Show(summary, MessageType.Info);
+        }
+
+        void ShowTiles()
+        {
+            LogBootstrap.EnsureStarted();
+            var chunk = new ChunkCoord(_chunk.x, _chunk.y);
+            Log.Received("Show tiles button", new { seed = _world.WorldSeed }, chunk);
+            try
+            {
+                _world.GenerateChunk(chunk);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                // GenerateChunk เขียน ERROR พร้อม seed และ chunk ไว้แล้ว
+                Show(ex.Message, MessageType.Error);
+                return;
+            }
+
+            SetPixels(UndergroundPreview.RenderTiles(_world, chunk, TextureSize, TilePixels, out string summary));
+            Show(summary, MessageType.Info);
+        }
+
+        void SetPixels(Color32[] pixels)
+        {
             if (_texture == null)
             {
                 _texture = new Texture2D(TextureSize, TextureSize, TextureFormat.RGBA32, false)
@@ -97,31 +129,14 @@ namespace HollowChoir.EditorTools
 
             _texture.SetPixels32(pixels);
             _texture.Apply();
-            _map = map;
-            Log.Info("Preview ready", new { seed = _seed, ms = timer.ElapsedMilliseconds, summary });
-            Show(summary, MessageType.Info);
-        }
-
-        void GenerateChunk()
-        {
-            LogBootstrap.EnsureStarted();
-            var chunk = new ChunkCoord(_chunk.x, _chunk.y);
-            try
-            {
-                MacroTile[] tiles = _map.GenerateChunk(chunk);
-                Show("Chunk " + chunk + ": " + tiles.Length + " tiles. Details are in the log file.", MessageType.Info);
-            }
-            catch (ArgumentOutOfRangeException ex)
-            {
-                // GenerateChunk เขียน ERROR พร้อม seed และ chunk ไว้แล้ว
-                Show(ex.Message, MessageType.Error);
-            }
         }
 
         void DrawLegend()
         {
-            for (int i = 0; i < _config.biomes.Length; i++) DrawSwatch(UndergroundPreview.BiomeColor(i), _config.biomes[i].id);
-            for (int i = 0; i < _config.ores.Length; i++) DrawSwatch(UndergroundPreview.OreColor(i), "ore: " + _config.ores[i].id);
+            for (int i = 0; i < _world.Config.biomes.Length; i++) DrawSwatch(UndergroundPreview.BiomeColor(i), _world.Config.biomes[i].id);
+            for (int i = 0; i < _world.Config.ores.Length; i++) DrawSwatch(UndergroundPreview.OreColor(i), "ore: " + _world.Config.ores[i].id);
+            DrawSwatch(UndergroundPreview.Route, "route to a boss");
+            DrawSwatch(UndergroundPreview.Arena, "boss arena");
         }
 
         static void DrawSwatch(Color color, string label)

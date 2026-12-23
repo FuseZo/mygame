@@ -48,6 +48,8 @@ namespace HollowChoir.Logging
         }
 
         /// <summary>input เป็นพารามิเตอร์บังคับ เพราะกฎ Log ข้อ 4 ให้บันทึกค่าที่รับเข้ามาทุกครั้งที่ผิดพลาด</summary>
+        // GameLog.Write ข้ามสองเฟรมบนสุดของ stack ถ้า compiler รวมเมธอดนี้เข้ากับผู้เรียก ผู้เรียกจริงจะถูกข้ามไปแทน
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public void Error(string message, object input, Exception exception = null, ChunkCoord? chunk = null,
             [CallerFilePath] string file = "", [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
         {

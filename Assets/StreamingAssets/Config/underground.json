@@ -25,5 +25,12 @@
         { "id": "copper", "zones": ["center", "roots"], "scale": 7, "amount": 0.07 },
         { "id": "iron", "zones": ["roots", "hollow_church"], "scale": 7, "amount": 0.05 },
         { "id": "echo_crystal", "zones": ["mouth"], "scale": 6, "amount": 0.05 }
+    ],
+    "route": { "halfWidth": 2, "floorCost": 2, "rockCost": 8, "waterCost": 12 },
+    "bosses": [
+        { "id": "bell_slime", "zone": "roots", "biome": "sunken_bells", "minDistance": 65, "maxDistance": 120, "arenaRadius": 10 },
+        { "id": "gate_warden", "zone": "roots", "biome": "tank_roots", "minDistance": 130, "maxDistance": 185, "arenaRadius": 12 },
+        { "id": "choir_conductor", "zone": "hollow_church", "biome": "inverted_city", "minDistance": 240, "maxDistance": 340, "arenaRadius": 14 },
+        { "id": "the_answer", "zone": "mouth", "biome": "living_rift", "minDistance": 400, "maxDistance": 455, "arenaRadius": 16 }
     ]
 }
