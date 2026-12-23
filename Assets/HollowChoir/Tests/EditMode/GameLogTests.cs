@@ -135,6 +135,8 @@ namespace HollowChoir.Tests
             Assert.That(text, Does.Contain(nameof(ThrowSample)));
         }
 
+        // Unity โหมด Release รวมฟังก์ชันเล็กเข้ากับผู้เรียก ชื่อจึงหายจาก stack trace ถ้าไม่ห้ามไว้
+        [MethodImpl(MethodImplOptions.NoInlining)]
         static void ThrowSample()
         {
             throw new InvalidOperationException("no tile fits");

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace HollowChoir.Logging
 {
@@ -149,6 +150,7 @@ namespace HollowChoir.Logging
             return settings == null || level >= settings.LevelFor(module);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Write(LogLevel level, string module, string message, object input, Exception exception,
             ChunkCoord? chunk, string file, string member, int line)
         {
