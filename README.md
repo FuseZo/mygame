@@ -11,24 +11,51 @@
 | ขั้น | สถานะ |
 |---|---|
 | 1. Logger | ใช้งานได้ใน Unity |
-| 2. Perlin | เขียนแล้ว รอทดสอบใน Unity |
-| 3. WFC และเส้นทางไปถึงบอส | ยังไม่เริ่ม |
+| 2. Perlin | ผ่านเทสต์ใน Unity |
+| 3. WFC และเส้นทางไปถึงบอส | เขียนแล้ว รอทดสอบใน Unity |
+| 4. โหลดและวาด chunk ในเกม | ยังไม่เริ่ม |
 
 ## ทดสอบอัตโนมัติ
-Window > General > Test Runner > EditMode > Run All (38 ข้อ)
+Window > General > Test Runner > EditMode > Run All (48 ข้อ)
 
-## Perlin: ภาพใหญ่ของแผนที่ใต้ดิน
+## แผนที่ใต้ดิน
+สร้างจาก seed เป็น 3 ขั้น: **Perlin** กำหนดเขต ไบโอม หิน น้ำ แร่ → **เส้นทาง** เปิดทางจากศูนย์กลางถึงลานบอสทุกตัว → **WFC** วางไทล์ละเอียด
+
 **ดูแผนที่:** เมนู Hollow Choir > World > Underground preview แล้วกด Generate (ไม่ต้องกด Play)
 
-![แผนที่ใต้ดินจาก seed 20261223](docs/underground-preview.png)
+![แผนที่ใต้ดินทั้งใบจาก seed 20261223](docs/underground-preview.png)
 
-สีเข้ม = หิน, สีอ่อน = พื้นว่าง, น้ำเงิน = น้ำ, จุดสว่าง = แร่ (สีใช้ดูใน Editor เท่านั้น)
+สีเข้ม = หิน, สีอ่อน = พื้นว่าง, น้ำเงิน = น้ำ, จุดสว่าง = แร่, เส้นครีม = ทางไปบอส, วงแดง = ลานบอส (สีใช้ดูใน Editor เท่านั้น)
 
-**ดู log:** ใส่ Chunk เป็น (0, 0) แล้วกดปุ่มด้านล่างเพื่อดูกรณีปกติ ใส่ (99, 0) เพื่อดู ERROR ของ chunk ที่อยู่นอกโลก
+**ดูไทล์ WFC:** ใส่ Chunk ตามตำแหน่งบอสที่แสดงในหน้าต่าง แล้วกด Show tiles at this chunk
 
-**ปรับแผนที่:** แก้ `Assets/StreamingAssets/Config/underground.json` แล้วกด Generate ใหม่ ค่า `rock`, `water` และ `amount` เป็นสัดส่วนพื้นที่ เช่น 0.65 = ประมาณ 65%
+![ไทล์ WFC รอบลานบอส gate_warden](docs/underground-tiles.png)
 
-แผนที่ขึ้นกับ seed และไฟล์นี้เท่านั้น การแก้ไฟล์จึงทำให้โลกเดิมเปลี่ยนไปด้วย
+เส้นขาว = แนวที่ต่อกัน (ราก ราง ถนน), กรอบเหลือง = วัตถุหลายช่อง เช่น ซากรถถัง, จุดเหลือง = ของตกแต่ง บรรทัด `Joints that break the rules` ต้องเป็น 0 เสมอ
+
+**ดู ERROR:** ใส่ Chunk เป็น (99, 0) ซึ่งอยู่นอกโลก
+
+**ปรับแผนที่:** แก้ไฟล์ใน `Assets/StreamingAssets/Config/` แล้วกด Generate ใหม่
+
+| ไฟล์ | ค่า | ความหมาย |
+|---|---|---|
+| `underground.json` | `rock`, `water`, `amount` | สัดส่วนพื้นที่ เช่น 0.65 = ประมาณ 65% |
+| | `bosses` | เขต ไบโอม ระยะจากศูนย์กลาง และขนาดลานของบอสแต่ละตัว |
+| | `route` | ความกว้างของทาง และค่าที่ทำให้ทางเลี่ยงหินหรือน้ำ |
+| `underground_tiles.json` | `on`, `biomes` | ไทล์นี้วางบนพื้นแบบไหน ในไบโอมไหน |
+| | `edges` | ชื่อขอบ เหนือ ตะวันออก ใต้ ตะวันตก ชื่อเดียวกันต่อกันได้ |
+| | `weight` | ยิ่งมากยิ่งพบบ่อย |
+
+แผนที่ขึ้นกับ seed และสองไฟล์นี้เท่านั้น การแก้ไฟล์จึงทำให้โลกเดิมเปลี่ยนไปด้วย
+
+**ใช้ในโค้ด**
+```csharp
+if (!UndergroundLoader.TryCreateWorld(seed, out UndergroundWorld world)) return; // log สาเหตุไว้แล้ว
+
+UndergroundChunk chunk = world.GenerateChunk(new ChunkCoord(0, 0)); // เรียกจากหลาย thread ได้
+MacroTile ground = chunk.Macro[y * chunkSize + x];                  // พื้น ไบโอม แร่
+TileVariant tile = world.Tiles[chunk.Tiles[y * chunkSize + x]];     // ไทล์ละเอียดและทิศที่หมุน
+```
 
 ## Logger
 **ทดสอบด้วยมือ:** กด Play แล้วเลือกเมนู Hollow Choir > Log > Write sample logs จากนั้นเลือก Open log folder ตัวอย่างนี้มี ERROR สองรายการโดยตั้งใจ

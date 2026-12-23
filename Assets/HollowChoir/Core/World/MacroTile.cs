@@ -9,8 +9,16 @@ namespace HollowChoir.World
         Water = 3
     }
 
+    /// <summary>พื้นที่ที่ถูกเปิดไว้เพื่อรับประกันทางไปถึงบอส เป็น Floor เสมอ</summary>
+    public enum AreaKind : byte
+    {
+        Wild = 0,
+        Route = 1,
+        Arena = 2
+    }
+
     /// <summary>
-    /// ภาพใหญ่ของหนึ่งช่องจาก Perlin ใช้เป็นข้อจำกัดของ WFC ในขั้นถัดไป
+    /// ภาพใหญ่ของหนึ่งช่องจาก Perlin และเส้นทางบอส ใช้เป็นข้อจำกัดของ WFC
     /// Zone, Biome และ Ore เป็นลำดับในไฟล์ underground.json
     /// </summary>
     public readonly struct MacroTile
@@ -21,13 +29,15 @@ namespace HollowChoir.World
         public readonly byte Zone;
         public readonly byte Biome;
         public readonly byte Ore;
+        public readonly AreaKind Area;
 
-        public MacroTile(TerrainKind terrain, byte zone, byte biome, byte ore)
+        public MacroTile(TerrainKind terrain, byte zone, byte biome, byte ore, AreaKind area = AreaKind.Wild)
         {
             Terrain = terrain;
             Zone = zone;
             Biome = biome;
             Ore = ore;
+            Area = area;
         }
     }
 }

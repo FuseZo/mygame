@@ -6,7 +6,7 @@ using HollowChoir.Logging;
 namespace HollowChoir.World
 {
     /// <summary>
-    /// ภาพใหญ่ของแผนที่ใต้ดิน: เขต ไบโอม หิน น้ำ แร่ และขอบโลก
+    /// ภาพใหญ่ของแผนที่ใต้ดินจาก Perlin: เขต ไบโอม หิน น้ำ แร่ และขอบโลก
     /// ทุกช่องคำนวณจาก config + world seed + พิกัดเท่านั้น จึงไม่ขึ้นกับลำดับที่โหลด chunk และเรียกจากหลาย thread ได้
     /// ช่อง (0,0) คือศูนย์กลาง
     /// </summary>
@@ -41,7 +41,7 @@ namespace HollowChoir.World
         /// <exception cref="ArgumentException">config ใช้ไม่ได้ จะไม่ใช้ค่าเริ่มต้นแทน เพราะจะได้โลกคนละใบโดยไม่มีใครรู้</exception>
         public UndergroundMap(UndergroundConfig config, long worldSeed)
         {
-            Log.Received("new underground map", new { worldSeed, config?.worldRadius, config?.chunkSize });
+            Log.Received("new underground map", new { worldSeed, config?.worldRadius });
             if (config == null) throw new ArgumentNullException(nameof(config));
 
             List<string> problems = config.Validate();
@@ -97,50 +97,6 @@ namespace HollowChoir.World
             return new MacroTile(TerrainKind.Floor, zone, biomeIndex, MacroTile.None);
         }
 
-        /// <summary>chunk นี้มีส่วนที่อยู่ในกรอบสี่เหลี่ยมของโลกหรือไม่</summary>
-        public bool Contains(ChunkCoord chunk)
-        {
-            return Overlaps(chunk.X) && Overlaps(chunk.Y);
-        }
-
-        /// <returns>ช่องเรียงตามแถว ช่อง (x, y) ภายใน chunk อยู่ที่ index y * chunkSize + x</returns>
-        public MacroTile[] GenerateChunk(ChunkCoord chunk)
-        {
-            Log.Received("generate chunk", chunk, chunk);
-            if (!Contains(chunk))
-            {
-                var error = new ArgumentOutOfRangeException(nameof(chunk), chunk.ToString(), "Chunk is outside the world");
-                Log.Error("Cannot generate chunk", new { chunk, _config.worldRadius, _config.chunkSize, WorldSeed }, error, chunk);
-                throw error;
-            }
-
-            int size = _config.chunkSize;
-            int originX = chunk.X * size, originY = chunk.Y * size;
-            var tiles = new MacroTile[size * size];
-            var counts = new int[4];
-            int ore = 0;
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    MacroTile tile = TileAt(originX + x, originY + y);
-                    tiles[y * size + x] = tile;
-                    counts[(int)tile.Terrain]++;
-                    if (tile.Ore != MacroTile.None) ore++;
-                }
-            }
-
-            Log.Debug("Chunk generated", new
-            {
-                rock = counts[(int)TerrainKind.Rock],
-                floor = counts[(int)TerrainKind.Floor],
-                water = counts[(int)TerrainKind.Water],
-                bedrock = counts[(int)TerrainKind.Bedrock],
-                ore
-            }, chunk);
-            return tiles;
-        }
-
         PerlinNoise CreateNoise(string name, UndergroundConfig.Noise noise)
         {
             return new PerlinNoise(StableHash.Seed(WorldSeed, name), noise.scale, noise.octaves);
@@ -176,12 +132,6 @@ namespace HollowChoir.World
             }
 
             return MacroTile.None;
-        }
-
-        bool Overlaps(int chunk)
-        {
-            long start = (long)chunk * _config.chunkSize;
-            return start < _config.worldRadius && start + _config.chunkSize > -_config.worldRadius;
         }
     }
 }

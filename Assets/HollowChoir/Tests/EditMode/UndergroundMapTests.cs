@@ -1,31 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using HollowChoir.Logging;
 using HollowChoir.World;
 using NUnit.Framework;
-using UnityEngine;
 
 namespace HollowChoir.Tests
 {
     public class UndergroundMapTests
     {
-        sealed class MemorySink : ILogSink
-        {
-            public readonly List<LogEntry> Entries = new List<LogEntry>();
-
-            public void Write(LogEntry entry)
-            {
-                lock (Entries) Entries.Add(entry);
-            }
-
-            public void Dispose()
-            {
-            }
-        }
-
         const long Seed = 20261223;
 
         [SetUp]
@@ -41,7 +24,7 @@ namespace HollowChoir.Tests
         }
 
         /// <summary>ค่าคงที่ในเทสต์ ไม่ใช้ไฟล์จริง เพื่อให้ปรับสมดุลในไฟล์ได้โดยเทสต์ไม่พัง</summary>
-        static UndergroundConfig Config()
+        internal static UndergroundConfig Config()
         {
             return new UndergroundConfig
             {
@@ -154,29 +137,6 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void Chunks_DoNotDependOnLoadOrderOrThread()
-        {
-            var chunks = (from y in Enumerable.Range(-10, 20) from x in Enumerable.Range(-10, 20) select new ChunkCoord(x, y)).ToArray();
-            var map = new UndergroundMap(Config(), Seed);
-            var parallel = new MacroTile[chunks.Length][];
-            Parallel.For(0, chunks.Length, i => parallel[chunks.Length - 1 - i] = map.GenerateChunk(chunks[chunks.Length - 1 - i]));
-
-            var fresh = new UndergroundMap(Config(), Seed);
-            for (int i = 0; i < chunks.Length; i++) Assert.That(parallel[i], Is.EqualTo(fresh.GenerateChunk(chunks[i])));
-        }
-
-        [Test]
-        public void ChunkTiles_MatchWorldTiles_IncludingNegativeCoordinates()
-        {
-            var map = new UndergroundMap(Config(), Seed);
-            MacroTile[] tiles = map.GenerateChunk(new ChunkCoord(-2, 1));
-
-            Assert.That(tiles.Length, Is.EqualTo(32 * 32));
-            Assert.That(tiles[0], Is.EqualTo(map.TileAt(-64, 32)));
-            Assert.That(tiles[5 * 32 + 31], Is.EqualTo(map.TileAt(-33, 37)));
-        }
-
-        [Test]
         public void World_IsClosedByBedrock_AndStartIsOpenFloor()
         {
             for (long seed = 0; seed < 3; seed++)
@@ -247,22 +207,6 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void ChunkOutsideTheWorld_LogsErrorWithSeedAndChunk()
-        {
-            var sink = new MemorySink();
-            GameLog.Configure(LogSettings.FromFile(new LogSettingsFile(), new List<string>()), sink);
-            GameLog.SetWorldSeed(Seed);
-            var map = new UndergroundMap(Config(), Seed);
-
-            Assert.Throws<ArgumentOutOfRangeException>(() => map.GenerateChunk(new ChunkCoord(10, 0)));
-
-            LogEntry error = sink.Entries.Single(e => e.Level == LogLevel.Error);
-            Assert.That(LogFormatter.Format(error), Does.Contain("seed=20261223 | chunk=(10,0)").And.Contain("outside the world"));
-            Assert.That(map.Contains(new ChunkCoord(9, -10)), Is.True);
-            Assert.That(map.Contains(new ChunkCoord(0, -11)), Is.False);
-        }
-
-        [Test]
         public void InvalidConfig_IsRejectedWithEveryProblemListed()
         {
             UndergroundConfig config = Config();
@@ -274,16 +218,6 @@ namespace HollowChoir.Tests
 
             Assert.That(error.Message, Does.Contain("'typo' does not exist").And.Contain("biomes.roots.rock").And.Contain("ores.copper.scale"));
             Assert.That(new UndergroundConfig().Validate(), Is.Not.Empty);
-        }
-
-        [Test]
-        public void ShippedConfigFile_IsValidAndUsesEveryBiome()
-        {
-            string json = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config", "underground.json"));
-            var config = JsonUtility.FromJson<UndergroundConfig>(json);
-
-            Assert.That(config.Validate(), Is.Empty);
-            Assert.That(config.zones.SelectMany(z => z.biomes).Distinct().Count(), Is.EqualTo(config.biomes.Length));
         }
     }
 }
