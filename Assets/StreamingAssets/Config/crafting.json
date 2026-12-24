@@ -1,0 +1,12 @@
+{
+    "tools": [
+        { "id": "copper_pickaxe", "tier": 1, "speed": 1.5 },
+        { "id": "iron_pickaxe", "tier": 2, "speed": 2.2 },
+        { "id": "echo_pickaxe", "tier": 3, "speed": 3.0 }
+    ],
+    "recipes": [
+        { "item": "copper_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "copper", "amount": 6 }, { "item": "stone", "amount": 4 } ] },
+        { "item": "iron_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "iron", "amount": 10 }, { "item": "copper", "amount": 4 } ] },
+        { "item": "echo_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "echo_crystal", "amount": 10 }, { "item": "iron", "amount": 6 } ] }
+    ]
+}

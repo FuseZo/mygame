@@ -39,6 +39,25 @@ namespace HollowChoir.Game
             }
         }
 
+        /// <summary>สูตรและเครื่องมือจาก crafting.json</summary>
+        /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว)</returns>
+        public static bool TryCreateCrafting(DiggingConfig digging, out Crafting crafting)
+        {
+            crafting = null;
+            if (!TryRead("crafting.json", out CraftingConfig config)) return false;
+
+            try
+            {
+                crafting = new Crafting(config, digging);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Cannot use crafting.json", new { crafting = JsonUtility.ToJson(config) }, ex);
+                return false;
+            }
+        }
+
         static bool TryCreateWorld(long worldSeed, out UndergroundWorld world, out string mapVersion)
         {
             world = null;

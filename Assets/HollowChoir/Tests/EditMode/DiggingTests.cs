@@ -29,6 +29,7 @@ namespace HollowChoir.Tests
         const long Seed = 20261223;
         const int Wall = 0;
         const int Path = 1;
+        const int AnyTool = 99;
 
         // แผนที่ตั้งต้นไม่ถูกแก้โดยการขุด จึงใช้ร่วมกันทุกเทสต์ได้
         static UndergroundWorld _world;
@@ -67,7 +68,7 @@ namespace HollowChoir.Tests
             return new EditedUnderground(_world, config ?? Config());
         }
 
-        static GroundTile TileAt(EditedUnderground ground, int x, int y)
+        internal static GroundTile TileAt(EditedUnderground ground, int x, int y)
         {
             int size = ground.World.Config.chunkSize;
             ChunkCoord chunk = ChunkCoord.Containing(x, y, size);
@@ -75,9 +76,9 @@ namespace HollowChoir.Tests
         }
 
         /// <summary>ช่องแรกที่ตรงเงื่อนไข ไล่จากกลางแผนที่ออกไป</summary>
-        (int x, int y, GroundTile tile) Find(Func<GroundTile, bool> matches, Func<int, int, bool> where = null)
+        internal static (int x, int y, GroundTile tile) Find(EditedUnderground ground, Func<GroundTile, bool> matches, Func<int, int, bool> where = null)
         {
-            int size = _ground.World.Config.chunkSize;
+            int size = ground.World.Config.chunkSize;
             for (int ring = 0; ring < 14; ring++)
             {
                 for (int cy = -ring; cy <= ring; cy++)
@@ -85,7 +86,7 @@ namespace HollowChoir.Tests
                     for (int cx = -ring; cx <= ring; cx++)
                     {
                         if (Math.Max(Math.Abs(cx), Math.Abs(cy)) != ring) continue;
-                        GroundTile[] tiles = _ground.Apply(_ground.World.GenerateChunk(new ChunkCoord(cx, cy)));
+                        GroundTile[] tiles = ground.Apply(ground.World.GenerateChunk(new ChunkCoord(cx, cy)));
                         for (int i = 0; i < tiles.Length; i++)
                         {
                             int x = cx * size + i % size, y = cy * size + i / size;
@@ -96,6 +97,11 @@ namespace HollowChoir.Tests
             }
 
             throw new InvalidOperationException("The world has no such tile");
+        }
+
+        (int x, int y, GroundTile tile) Find(Func<GroundTile, bool> matches, Func<int, int, bool> where = null)
+        {
+            return Find(_ground, matches, where);
         }
 
         static bool IsPlainRock(GroundTile tile)
@@ -111,12 +117,12 @@ namespace HollowChoir.Tests
             (int x, int y, GroundTile rock) = Find(IsPlainRock, (tx, ty) => tx < 0 && ty < 0);
             ushort[] before = _world.GenerateChunk(ChunkCoord.Containing(x, y, 32)).Tiles;
 
-            Assert.That(_ground.Dig(x, y, rock, _items), Is.EqualTo(new[] { (x, y) }));
+            Assert.That(_ground.Dig(x, y, rock, AnyTool, _items), Is.EqualTo(new[] { (x, y) }));
 
             GroundTile after = TileAt(_ground, x, y);
             Assert.That(after.Walkable, Is.True);
             Assert.That(after.Macro.Biome, Is.EqualTo(rock.Macro.Biome));
-            Assert.That(_ground.RuleFor(after), Is.Null);
+            Assert.That(_ground.RuleFor(x, y, after), Is.Null);
             Assert.That(_items.Items, Is.EquivalentTo(new Dictionary<string, int> { { "stone", 1 } }));
             Assert.That(_world.MacroAt(x, y).Terrain, Is.EqualTo(TerrainKind.Rock));
             Assert.That(_world.GenerateChunk(ChunkCoord.Containing(x, y, 32)).Tiles, Is.EqualTo(before));
@@ -128,7 +134,7 @@ namespace HollowChoir.Tests
             for (int ore = 0; ore < _world.Config.ores.Length; ore++)
             {
                 (int x, int y, GroundTile tile) = Find(t => t.Macro.Ore == ore && !t.Tile.IsObject);
-                _ground.Dig(x, y, tile, _items);
+                _ground.Dig(x, y, tile, AnyTool, _items);
                 Assert.That(_items.Count(_world.Config.ores[ore].id), Is.EqualTo(1));
                 Assert.That(TileAt(_ground, x, y).Macro.Ore, Is.EqualTo(MacroTile.None));
             }
@@ -141,7 +147,7 @@ namespace HollowChoir.Tests
         {
             // ซากรถถังที่คร่อมสอง chunk ขุดจากชิ้นที่ไม่ใช่มุมเริ่มต้น
             (int x, int y, GroundTile part) = Find(t => t.Tile.Id == "tank_wreck" && t.Tile.PartX == 2 && t.Tile.PartY == 1, (tx, ty) => (tx & 31) < 2);
-            List<(int x, int y)> changed = _ground.Dig(x, y, part, _items);
+            List<(int x, int y)> changed = _ground.Dig(x, y, part, AnyTool, _items);
 
             Assert.That(changed.Distinct().Count(), Is.EqualTo(6));
             Assert.That(changed.Select(c => ChunkCoord.Containing(c.x, c.y, 32)).Distinct().Count(), Is.GreaterThan(1));
@@ -162,7 +168,7 @@ namespace HollowChoir.Tests
             _ground.Edits.Set(x + 1, y, new TileEdit(false, Wall + 1));
             _ground.Edits.Set(x + 2, y, new TileEdit(true, Wall + 1));
 
-            Assert.That(_ground.Dig(x, y, part, _items).Count, Is.EqualTo(5));
+            Assert.That(_ground.Dig(x, y, part, AnyTool, _items).Count, Is.EqualTo(5));
             Assert.That(TileAt(_ground, x + 1, y).Block, Is.SameAs(_ground.Config.blocks[Wall]));
             Assert.That(TileAt(_ground, x + 2, y).Block, Is.SameAs(_ground.Config.blocks[Wall]));
         }
@@ -175,7 +181,7 @@ namespace HollowChoir.Tests
             int expected = Enumerable.Range(0, 9).Count(i =>
                 _world.MacroAt(x - tile.Tile.PartX + i % 3, y - tile.Tile.PartY + i / 3).Ore == tile.Macro.Ore);
 
-            Assert.That(_ground.Dig(x, y, tile, _items).Count, Is.EqualTo(9));
+            Assert.That(_ground.Dig(x, y, tile, AnyTool, _items).Count, Is.EqualTo(9));
             Assert.That(_items.Count(ore), Is.EqualTo(expected));
             Assert.That(_items.Count("stone"), Is.EqualTo(9));
         }
@@ -191,8 +197,8 @@ namespace HollowChoir.Tests
             Assert.That(nothing[2].tile.Macro.Terrain, Is.EqualTo(TerrainKind.Bedrock));
             foreach ((int x, int y, GroundTile tile) in nothing)
             {
-                Assert.That(_ground.RuleFor(tile), Is.Null);
-                Assert.Throws<InvalidOperationException>(() => _ground.Dig(x, y, tile, _items));
+                Assert.That(_ground.RuleFor(x, y, tile), Is.Null);
+                Assert.Throws<InvalidOperationException>(() => _ground.Dig(x, y, tile, AnyTool, _items));
             }
 
             Assert.That(_ground.Edits.Version, Is.Zero);
@@ -211,7 +217,7 @@ namespace HollowChoir.Tests
             Assert.That(wall.Walkable, Is.False);
             Assert.That(_items.Count("stone"), Is.Zero);
 
-            _ground.Dig(x, y, wall, _items);
+            _ground.Dig(x, y, wall, AnyTool, _items);
             GroundTile after = TileAt(_ground, x, y);
             Assert.That(after.Walkable, Is.True);
             Assert.That(after.Tile, Is.SameAs(rail.Tile)); // รางที่อยู่ข้างใต้ต้องกลับมา
@@ -222,9 +228,9 @@ namespace HollowChoir.Tests
         public void AWall_OnDugGround_LeavesDugGroundWhenRemoved()
         {
             (int x, int y, GroundTile rock) = Find(IsPlainRock);
-            _ground.Dig(x, y, rock, _items);
+            _ground.Dig(x, y, rock, AnyTool, _items);
             Assert.That(_ground.TryBuild(x, y, TileAt(_ground, x, y), Wall, false, _items, out _), Is.True);
-            _ground.Dig(x, y, TileAt(_ground, x, y), _items);
+            _ground.Dig(x, y, TileAt(_ground, x, y), AnyTool, _items);
             Assert.That(TileAt(_ground, x, y).Walkable, Is.True);
             Assert.That(_items.Count("stone"), Is.EqualTo(1)); // ขุดได้ 1 ใช้ 1 ได้คืน 1
         }
@@ -237,7 +243,7 @@ namespace HollowChoir.Tests
             _items.Add("stone", 1);
             Assert.That(_ground.TryBuild(x, y, water, Path, true, _items, out string problem), Is.True, problem);
             Assert.That(TileAt(_ground, x, y).Walkable, Is.True);
-            _ground.Dig(x, y, TileAt(_ground, x, y), _items);
+            _ground.Dig(x, y, TileAt(_ground, x, y), AnyTool, _items);
             Assert.That(TileAt(_ground, x, y).Walkable, Is.False);
         }
 
@@ -295,7 +301,7 @@ namespace HollowChoir.Tests
             {
                 int x = random.Next(-130, 60), y = random.Next(-130, 60);
                 GroundTile tile = TileAt(_ground, x, y);
-                if (_ground.RuleFor(tile) != null) _ground.Dig(x, y, tile, _items);
+                if (_ground.RuleFor(x, y, tile) != null) _ground.Dig(x, y, tile, AnyTool, _items);
                 else _ground.TryBuild(x, y, tile, tile.Macro.Terrain == TerrainKind.Water ? Path : Wall, false, _items, out _);
             }
 
@@ -411,6 +417,7 @@ namespace HollowChoir.Tests
             config.dig[0].id = "rook";
             config.dig[1].seconds = 0;
             config.dig[2].amount = 0;
+            config.dig[3].tier = -1;
             config.blocks[0].on = new[] { "lava" };
             config.blocks[1].item = "gold";
 
@@ -422,6 +429,7 @@ namespace HollowChoir.Tests
             Assert.That(error, Does.Contain("dig.rook: no such ore or object"));
             Assert.That(error, Does.Contain("dig.copper.seconds must be more than 0"));
             Assert.That(error, Does.Contain("dig.iron.amount must be 1 to 999"));
+            Assert.That(error, Does.Contain("dig.echo_crystal.tier must not be negative"));
             Assert.That(error, Does.Contain("blocks.stone_wall.on must be floor, water or both"));
             Assert.That(error, Does.Contain("blocks.stone_path.item: digging never gives 'gold'"));
         }

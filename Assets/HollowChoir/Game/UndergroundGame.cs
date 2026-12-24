@@ -9,7 +9,7 @@ using UnityEngine;
 namespace HollowChoir.Game
 {
     /// <summary>
-    /// เล่นแผนที่ใต้ดิน: เดิน ขุด สร้าง และเซฟอัตโนมัติ
+    /// เล่นแผนที่ใต้ดิน: เดิน ขุด สร้าง คราฟต์ และเซฟอัตโนมัติ
     /// ใส่บน GameObject หนึ่งตัวในฉากที่มี Main Camera
     /// </summary>
     public sealed class UndergroundGame : MonoBehaviour
@@ -39,6 +39,7 @@ namespace HollowChoir.Game
 
         readonly Inventory _items = new Inventory();
         EditedUnderground _ground;
+        Crafting _crafting;
         UndergroundView _view;
         UndergroundSaves _saves;
         string _mapVersion;
@@ -59,6 +60,7 @@ namespace HollowChoir.Game
         Vector2Int? _digging;
         float _digSeconds;
         int _block;
+        bool _craftingOpen;
         string _message = "";
 
         void Start()
@@ -96,6 +98,7 @@ namespace HollowChoir.Game
 
             Stopwatch watch = Stopwatch.StartNew();
             if (!UndergroundLoader.TryCreateGround(worldSeed, out EditedUnderground ground, out _mapVersion)) return false;
+            if (!UndergroundLoader.TryCreateCrafting(ground.Config, out _crafting)) return false;
             _saves = new UndergroundSaves(UndergroundSaves.DefaultDirectory);
             if (!TryRestore(ground)) return false;
 
@@ -162,6 +165,7 @@ namespace HollowChoir.Game
             PlaceCamera();
             FindTarget();
             Dig();
+            ReadNumberKeys();
             Build();
             if (Time.time >= _nextSave) Save();
         }
@@ -244,14 +248,16 @@ namespace HollowChoir.Game
             GroundTile ground = default;
             Vector2Int tile = _target.GetValueOrDefault();
             if (Input.GetMouseButton(0) && _target.HasValue && _targetInReach && _view.TryGetTile(tile.x, tile.y, out ground))
-                rule = _ground.RuleFor(ground);
+                rule = _ground.RuleFor(tile.x, tile.y, ground);
             if (rule != null && ground.Macro.Terrain == TerrainKind.Water && IsStandingOn(tile))
             {
                 rule = null; // ถ้าขุดทางใต้เท้าออก จะยืนอยู่ในน้ำแล้วเดินไปทางไหนไม่ได้
                 _message = "Step off it first";
             }
 
-            _progress.gameObject.SetActive(rule != null);
+            CraftingConfig.Tool tool = _crafting.BestTool(_items);
+            bool strongEnough = rule != null && tool.tier >= rule.tier;
+            _progress.gameObject.SetActive(strongEnough);
             if (rule == null)
             {
                 _digging = null;
@@ -262,31 +268,71 @@ namespace HollowChoir.Game
             {
                 _digging = tile;
                 _digSeconds = 0;
-                PlayerLog.Received("dig input", new { tile.x, tile.y, rule.id, rule.seconds }, PlayerChunk());
+                PlayerLog.Received("dig input", new { tile.x, tile.y, rule.id, rule.tier, rule.seconds, tool = tool.id }, PlayerChunk());
             }
 
-            _digSeconds += Time.deltaTime;
+            if (!strongEnough)
+            {
+                _message = "Digging " + rule.id + " needs a " + _crafting.WeakestToolFor(rule.tier).id;
+                return;
+            }
+
+            _digSeconds += Time.deltaTime * tool.speed;
             float done = Mathf.Min(1, _digSeconds / rule.seconds);
             _progress.position = new Vector3(tile.x + 0.5f, PlaceholderLook.HeightOf(ground), tile.y + 0.5f);
             _progress.localScale = new Vector3(done, 1, done);
             if (done < 1) return;
 
-            _view.Refresh(_ground.Dig(tile.x, tile.y, ground, _items));
+            _view.Refresh(_ground.Dig(tile.x, tile.y, ground, tool.tier, _items));
             _message = "+" + rule.amount + " " + rule.item;
             _digging = null;
         }
 
-        /// <summary>ปุ่มตัวเลขเลือกสิ่งก่อสร้าง คลิกขวาเพื่อวาง</summary>
+        /// <summary>ตัวเลขใช้เลือกสิ่งก่อสร้าง หรือทำของถ้าเปิดรายการสูตรอยู่</summary>
+        void ReadNumberKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.C))
+            {
+                _craftingOpen = !_craftingOpen;
+                PlayerLog.Received("crafting list", new { open = _craftingOpen }, PlayerChunk());
+            }
+
+            int count = _craftingOpen ? _crafting.Config.recipes.Length : _ground.Config.blocks.Length;
+            for (int i = 0; i < count && i < 9; i++)
+            {
+                if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
+                if (_craftingOpen) Craft(i);
+                else ChooseBlock(i);
+            }
+        }
+
+        void ChooseBlock(int block)
+        {
+            _block = block;
+            PlayerLog.Received("choose block", new { _ground.Config.blocks[block].id }, PlayerChunk());
+        }
+
+        void Craft(int recipe)
+        {
+            string item = _crafting.Config.recipes[recipe].item;
+            PlayerLog.Received("craft input", new { item }, PlayerChunk());
+            _message = _crafting.TryCraft(recipe, IsNear, _items, PlayerChunk(), out string problem) ? "Made " + item : "Cannot make " + item + ": " + problem;
+        }
+
+        /// <summary>มีสิ่งก่อสร้าง id นี้อยู่ในระยะเอื้อมหรือไม่</summary>
+        bool IsNear(string block)
+        {
+            float reach = _ground.Config.reach;
+            for (int y = Mathf.FloorToInt(_y - reach); y <= Mathf.FloorToInt(_y + reach); y++)
+                for (int x = Mathf.FloorToInt(_x - reach); x <= Mathf.FloorToInt(_x + reach); x++)
+                    if (_view.TryGetTile(x, y, out GroundTile tile) && tile.Block?.id == block && TileMovement.DistanceToTile(_x, _y, x, y) <= reach) return true;
+            return false;
+        }
+
+        /// <summary>คลิกขวาวางสิ่งก่อสร้างที่เลือกไว้</summary>
         void Build()
         {
             DiggingConfig.Block[] blocks = _ground.Config.blocks;
-            for (int i = 0; i < blocks.Length && i < 9; i++)
-            {
-                if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
-                _block = i;
-                PlayerLog.Received("choose block", new { blocks[i].id }, PlayerChunk());
-            }
-
             if (!Input.GetMouseButtonDown(1) || !(_target is Vector2Int tile) || !_view.TryGetTile(tile.x, tile.y, out GroundTile ground)) return;
 
             PlayerLog.Received("build input", new { tile.x, tile.y, blocks[_block].id, inReach = _targetInReach }, PlayerChunk());
@@ -309,20 +355,42 @@ namespace HollowChoir.Game
 
         void OnGUI()
         {
-            if (!showInfo) return;
+            if (_craftingOpen) DrawRecipes();
+            if (showInfo) DrawInfo();
+        }
 
+        void DrawRecipes()
+        {
+            CraftingConfig.Recipe[] recipes = _crafting.Config.recipes;
+            string text = "Press a number to make     C: close     " + _message;
+            for (int i = 0; i < recipes.Length; i++)
+            {
+                text += "\n" + (i + 1) + " " + recipes[i].item + (_items.Count(recipes[i].item) > 0 ? " (have " + _items.Count(recipes[i].item) + ")" : "") + ":  "
+                    + string.Join("   ", recipes[i].needs.Select(need => need.item + " " + _items.Count(need.item) + "/" + need.amount))
+                    + (string.IsNullOrEmpty(recipes[i].station) ? "" : "   near a " + recipes[i].station);
+            }
+
+            float height = 24 + 16 * recipes.Length;
+            var box = new Rect((Screen.width - 520) / 2, Screen.height - height - 16, 520, height);
+            GUI.Box(box, GUIContent.none);
+            GUI.Label(new Rect(box.x + 8, box.y + 4, box.width - 16, box.height), text);
+        }
+
+        void DrawInfo()
+        {
             string items = string.Join("   ", _items.Items.Select(item => item.Key + " " + item.Value));
             IEnumerable<string> blocks = _ground.Config.blocks.Select((block, i) =>
                 (i == _block ? "> " : "   ") + (i + 1) + " " + block.id + " (" + block.cost + " " + block.item + ")");
-            string text = "WASD: walk     Hold left click: dig     Right click: build"
+            string text = "WASD: walk     Hold left click: dig     Right click: build     C: craft"
+                + "\nTool: " + _crafting.BestTool(_items).id
                 + "\nItems: " + (items == "" ? "-" : items)
                 + "\nBuild: " + string.Join("  ", blocks)
                 + "\n" + _message
                 + "\n\nPlayer " + Describe(Mathf.FloorToInt(_x), Mathf.FloorToInt(_y)) + "  chunk " + PlayerChunk()
                 + "\nMouse  " + (_target is Vector2Int target ? Describe(target.x, target.y) + (_targetInReach ? "" : "  (too far)") : "-")
                 + "\nSeed " + worldSeed + "     Chunks loaded " + _view.LoadedCount;
-            GUI.Box(new Rect(8, 8, 480, 136), GUIContent.none);
-            GUI.Label(new Rect(16, 12, 470, 130), text);
+            GUI.Box(new Rect(8, 8, 480, 152), GUIContent.none);
+            GUI.Label(new Rect(16, 12, 470, 146), text);
         }
 
         string Describe(int x, int y)

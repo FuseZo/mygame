@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using HollowChoir.Logging;
+using HollowChoir.World;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace HollowChoir.Tests
+{
+    public class CraftingTests
+    {
+        EditedUnderground _ground;
+        Inventory _items;
+
+        [SetUp]
+        public void SetUp()
+        {
+            GameLog.Shutdown();
+            GameLog.Configure(LogSettings.FromFile(new LogSettingsFile(), new List<string>()));
+            _ground = DiggingTests.Ground();
+            _items = new Inventory();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            GameLog.Shutdown();
+        }
+
+        static CraftingConfig Config()
+        {
+            return JsonUtility.FromJson<CraftingConfig>(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config", "crafting.json")));
+        }
+
+        bool Craft(Crafting crafting, string item, out string problem, bool nearStation = true)
+        {
+            return crafting.TryCraft(Array.FindIndex(crafting.Config.recipes, recipe => recipe.item == item), station => nearStation && station == "workbench", _items, new ChunkCoord(0, 0), out problem);
+        }
+
+        void GiveIngredients(Crafting crafting, string item)
+        {
+            foreach (CraftingConfig.Ingredient need in crafting.Config.recipes.Single(recipe => recipe.item == item).needs) _items.Add(need.item, need.amount);
+        }
+
+        [Test]
+        public void EachOre_NeedsTheToolOfTheTierBefore()
+        {
+            var crafting = new Crafting(Config(), _ground.Config);
+            int TierOf(string id) => _ground.Config.dig.Single(dig => dig.id == id).tier;
+
+            Assert.That(crafting.BestTool(_items).tier, Is.Zero);
+            Assert.That(new[] { "rock", "copper" }.Select(TierOf), Is.All.EqualTo(0));
+            Assert.That(crafting.WeakestToolFor(TierOf("iron")).id, Is.EqualTo("copper_pickaxe"));
+            Assert.That(crafting.WeakestToolFor(TierOf("echo_crystal")).id, Is.EqualTo("iron_pickaxe"));
+
+            // ต้องไม่มีทางลัดได้แร่จากวัตถุที่ขุดง่ายกว่าแร่นั้น
+            foreach (string ore in new[] { "copper", "iron", "echo_crystal" })
+                Assert.That(_ground.Config.dig.Where(dig => dig.item == ore).Min(dig => dig.tier), Is.EqualTo(TierOf(ore)));
+        }
+
+        [Test]
+        public void BestTool_IsUsed_WhateverOrderTheyWereMade()
+        {
+            var crafting = new Crafting(Config(), _ground.Config);
+            _items.Add("iron_pickaxe", 1);
+            _items.Add("copper_pickaxe", 1);
+            Assert.That(crafting.BestTool(_items).id, Is.EqualTo("iron_pickaxe"));
+            Assert.That(crafting.BestTool(_items).speed, Is.GreaterThan(1));
+        }
+
+        [Test]
+        public void WeakTool_CannotDig_AndNothingChanges()
+        {
+            (int x, int y, GroundTile iron) = DiggingTests.Find(_ground, tile => tile.Macro.Ore == 1 && !tile.Tile.IsObject);
+            Assert.That(_ground.RuleFor(x, y, iron).tier, Is.EqualTo(1));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => _ground.Dig(x, y, iron, 0, _items)).Message, Does.Contain("iron needs a tool of tier 1"));
+            Assert.That(_ground.Edits.Version, Is.Zero);
+            Assert.That(_items.Items.Count, Is.Zero);
+
+            _ground.Dig(x, y, iron, 1, _items);
+            Assert.That(_items.Count("iron"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ObjectWithOreInside_NeedsTheToolForThatOre()
+        {
+            // บ้านกลับหัวขุดด้วยมือเปล่าได้ แต่ถ้ามีเหล็กอยู่ข้างใน ต้องไม่ใช่ทางลัดไปหาเหล็ก
+            bool HasIron(int x, int y, GroundTile tile) => Enumerable.Range(0, 9).Any(i => _ground.World.MacroAt(x - tile.Tile.PartX + i % 3, y - tile.Tile.PartY + i / 3).Ore == 1);
+            (int x, int y, GroundTile tile) plain = DiggingTests.Find(_ground, tile => tile.Tile.Id == "hanging_house", (x, y) => !HasIron(x, y, DiggingTests.TileAt(_ground, x, y)));
+            (int x, int y, GroundTile tile) withIron = DiggingTests.Find(_ground, tile => tile.Tile.Id == "hanging_house" && tile.Macro.Ore == MacroTile.None, (x, y) => HasIron(x, y, DiggingTests.TileAt(_ground, x, y)));
+
+            Assert.That(_ground.RuleFor(plain.x, plain.y, plain.tile).tier, Is.Zero);
+            Assert.That(_ground.RuleFor(withIron.x, withIron.y, withIron.tile).tier, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Crafting_TakesExactlyWhatTheRecipeSays()
+        {
+            var crafting = new Crafting(Config(), _ground.Config);
+            GiveIngredients(crafting, "copper_pickaxe");
+            _items.Add("copper", 2);
+
+            Assert.That(Craft(crafting, "copper_pickaxe", out string problem), Is.True, problem);
+            Assert.That(_items.Items, Is.EquivalentTo(new Dictionary<string, int> { { "copper", 2 }, { "copper_pickaxe", 1 } }));
+        }
+
+        [Test]
+        public void Crafting_IsRefusedWithAReason_AndTakesNothing()
+        {
+            var crafting = new Crafting(Config(), _ground.Config);
+            _items.Add("copper", 5);
+
+            string Refused(bool nearStation = true)
+            {
+                KeyValuePair<string, int>[] before = _items.Items.ToArray();
+                Assert.That(Craft(crafting, "copper_pickaxe", out string problem, nearStation), Is.False);
+                Assert.That(_items.Items, Is.EqualTo(before));
+                return problem;
+            }
+
+            Assert.That(Refused(), Is.EqualTo("needs 1 more copper and 4 more stone"));
+            GiveIngredients(crafting, "copper_pickaxe");
+            Assert.That(Refused(nearStation: false), Is.EqualTo("stand near a workbench"));
+            _items.Add("copper_pickaxe", 1);
+            Assert.That(Refused(), Is.EqualTo("you already have one"));
+        }
+
+        [Test]
+        public void InvalidCraftingFile_IsRejectedWithEveryProblemListed()
+        {
+            CraftingConfig config = Config();
+            config.tools[0].tier = 0;
+            config.tools[1].speed = 0;
+            config.recipes[0].station = "anvil";
+            config.recipes[1].needs = new CraftingConfig.Ingredient[0];
+            config.recipes[2].amount = 0;
+
+            string error = Assert.Throws<ArgumentException>(() => new Crafting(config, _ground.Config)).Message;
+            Assert.That(error, Does.Contain("tools.copper_pickaxe.tier must be 1 to 99"));
+            Assert.That(error, Does.Contain("tools.iron_pickaxe.speed must be more than 0"));
+            Assert.That(error, Does.Contain("recipes.copper_pickaxe.station: no such block 'anvil'"));
+            Assert.That(error, Does.Contain("recipes.iron_pickaxe.needs must list items"));
+            Assert.That(error, Does.Contain("recipes.echo_pickaxe.amount must be 1 to 999"));
+        }
+
+        [Test]
+        public void FilesThatLeaveThePlayerStuck_AreRejected()
+        {
+            // ที่ขุดทองแดงต้องใช้เหล็ก แต่เหล็กต้องใช้ที่ขุดทองแดง
+            CraftingConfig config = Config();
+            config.recipes[0].needs[0].item = "iron";
+            string error = Assert.Throws<ArgumentException>(() => new Crafting(config, _ground.Config)).Message;
+            Assert.That(error, Does.Contain("dig.iron: the player can never get a tool of tier 1"));
+            Assert.That(error, Does.Contain("dig.echo_crystal: the player can never get a tool of tier 2"));
+            Assert.That(error, Does.Contain("recipes.copper_pickaxe: the player can never get everything it needs"));
+            Assert.That(error, Does.Contain("tools.echo_pickaxe: the player can never get it"));
+
+            // โต๊ะงานต้องใช้ของที่ได้หลังมีโต๊ะงานแล้ว
+            DiggingConfig digging = _ground.Config;
+            digging.blocks.Single(block => block.id == "workbench").item = "iron";
+            Assert.That(Assert.Throws<ArgumentException>(() => new Crafting(Config(), digging)).Message, Does.Contain("recipes.copper_pickaxe"));
+        }
+    }
+}
