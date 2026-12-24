@@ -13,14 +13,22 @@
 | 1. Logger | ใช้งานได้ใน Unity |
 | 2. Perlin | ผ่านเทสต์ใน Unity |
 | 3. WFC และเส้นทางไปถึงบอส | ผ่านเทสต์ใน Unity |
-| 4. โหลดและวาด chunk ตัวละครเดินได้ กล้อง isometric | เขียนแล้ว รอทดสอบใน Unity |
-| 5. ขุดและสร้าง | ยังไม่เริ่ม |
+| 4. โหลดและวาด chunk ตัวละครเดินได้ กล้อง isometric | ใช้งานได้ใน Unity |
+| 5. ขุด สร้าง และเซฟ | เขียนแล้ว รอทดสอบใน Unity |
+| 6. ฟาร์ม | ยังไม่เริ่ม |
 
 ## ทดสอบอัตโนมัติ
-Window > General > Test Runner > EditMode > Run All (62 ข้อ)
+Window > General > Test Runner > EditMode > Run All (79 ข้อ)
 
-## เดินในแผนที่ใต้ดิน
-เปิดฉาก `Assets/HollowChoir/Scenes/Underground.unity` แล้วกด Play เดินด้วย WASD หรือลูกศร
+## เล่นในแผนที่ใต้ดิน
+เปิดฉาก `Assets/HollowChoir/Scenes/Underground.unity` แล้วกด Play
+
+| ปุ่ม | ทำอะไร |
+|---|---|
+| WASD หรือลูกศร | เดิน |
+| คลิกซ้ายค้าง | ขุดช่องที่เล็ง เลื่อนเมาส์ไปช่องอื่นได้โดยไม่ต้องปล่อย |
+| 1, 2 | เลือกกำแพงหิน หรือทางหิน |
+| คลิกขวา | วางสิ่งที่เลือก |
 
 ![ภาพจำลองของฉากใต้ดิน](docs/underground-play.png)
 
@@ -28,7 +36,11 @@ Window > General > Test Runner > EditMode > Run All (62 ข้อ)
 
 - **เดินผ่านไม่ได้:** หิน น้ำ และวัตถุทึบ (ใส่ `"solid": true` ใน `underground_tiles.json`) วัตถุทึบวางบนทางไปบอสหรือลานบอสไม่ได้
 - **กำแพงที่บังตัวละคร** จะโปร่งเป็นวงรอบตัว
-- **กรอบขาว** คือช่องที่เมาส์ชี้ ใช้เลือกช่องขุดในขั้นถัดไป
+- **กรอบขาว** คือช่องที่เมาส์ชี้ กรอบเทาคือไกลเกินเอื้อม
+- **ขุดได้:** หิน แร่ วัตถุ และสิ่งที่สร้างไว้ (ได้ของคืนครบ) วัตถุหลายช่องหายไปทั้งชิ้น
+- **สร้างได้:** กำแพงหินบนพื้น และทางหินบนน้ำ ใช้หินอย่างละ 1 ก้อน
+
+![ห้องที่สร้างด้วยกำแพงหิน กำลังขุดกำแพงออกหนึ่งช่อง](docs/underground-dig.png)
 
 **ปรับค่า:** เลือก GameObject ชื่อ Underground แล้วแก้ใน Inspector ก่อนกด Play
 
@@ -41,6 +53,25 @@ Window > General > Test Runner > EditMode > Run All (62 ข้อ)
 | Show Info | แสดงข้อมูลมุมซ้ายบน |
 
 **ดู ERROR:** เปลี่ยน Tag ของ Main Camera เป็น Untagged แล้วกด Play (อย่าบันทึกฉาก)
+
+## ปรับการขุดและสร้าง
+แก้ `Assets/StreamingAssets/Config/digging.json` แล้วกด Play ใหม่ ไฟล์นี้ไม่ทำให้แผนที่เปลี่ยน
+
+| ค่า | ความหมาย |
+|---|---|
+| `reach` | ระยะเอื้อม หน่วยเป็นช่อง วัดถึงขอบที่ใกล้ที่สุด |
+| `dig` | เวลาขุด (วินาที) และของที่ได้ ต้องมีครบทั้ง `rock` แร่ทุกชนิด และวัตถุทุกชิ้น |
+| `blocks` | สิ่งที่สร้างได้: `on` = วางบน `floor` หรือ `water`, `solid` = เป็นกำแพง, `cost` = จำนวนที่ใช้ |
+
+อย่าลบหรือเปลี่ยน `id` ใน `blocks` ที่มีผู้เล่นสร้างไว้แล้ว เซฟนั้นจะเปิดไม่ได้
+
+## เซฟ
+เซฟให้เองทุก 60 วินาทีและตอนออกจาก Play เปิดโฟลเดอร์ได้จากเมนู Hollow Choir > Save > Open save folder
+
+- หนึ่งไฟล์ต่อหนึ่ง World Seed เก็บเฉพาะช่องที่ขุดหรือสร้าง ของที่มี และตำแหน่งผู้เล่น
+- **เริ่มโลกเดิมใหม่:** หยุด Play แล้วลบไฟล์ `underground_<seed>.json`
+- **เซฟเสีย:** เกมจะไม่เริ่มและไม่เขียนทับไฟล์นั้น ให้ลบคำว่า `.bak` ท้ายชื่อไฟล์สำรองมาใช้แทน
+- **แก้ไฟล์แผนที่หลังเซฟ:** ยังเล่นต่อได้ แต่ log จะเตือน เพราะรอบ ๆ ที่ขุดไว้อาจเปลี่ยน
 
 ## แผนที่ใต้ดิน
 สร้างจาก seed เป็น 3 ขั้น: **Perlin** กำหนดเขต ไบโอม หิน น้ำ แร่ → **เส้นทาง** เปิดทางจากศูนย์กลางถึงลานบอสทุกตัว → **WFC** วางไทล์ละเอียด
@@ -70,16 +101,17 @@ Window > General > Test Runner > EditMode > Run All (62 ข้อ)
 | | `edges` | ชื่อขอบ เหนือ ตะวันออก ใต้ ตะวันตก ชื่อเดียวกันต่อกันได้ |
 | | `weight` | ยิ่งมากยิ่งพบบ่อย |
 
-แผนที่ขึ้นกับ seed และสองไฟล์นี้เท่านั้น การแก้ไฟล์จึงทำให้โลกเดิมเปลี่ยนไปด้วย
+แผนที่ตั้งต้นขึ้นกับ seed และสองไฟล์นี้เท่านั้น การแก้ไฟล์จึงทำให้โลกเดิมเปลี่ยนไปด้วย
 
 **ใช้ในโค้ด**
 ```csharp
-if (!UndergroundLoader.TryCreateWorld(seed, out UndergroundWorld world)) return; // log สาเหตุไว้แล้ว
+if (!UndergroundLoader.TryCreateGround(seed, out EditedUnderground ground, out _)) return; // log สาเหตุไว้แล้ว
 
-UndergroundChunk chunk = world.GenerateChunk(new ChunkCoord(0, 0)); // เรียกจากหลาย thread ได้
-MacroTile ground = chunk.Macro[y * chunkSize + x];                  // พื้น ไบโอม แร่
-TileVariant tile = world.Tiles[chunk.Tiles[y * chunkSize + x]];     // ไทล์ละเอียดและทิศที่หมุน
+UndergroundChunk chunk = ground.World.GenerateChunk(new ChunkCoord(0, 0)); // แผนที่ตั้งต้น เรียกจากหลาย thread ได้
+GroundTile[] tiles = ground.Apply(chunk);                                  // รวมที่ผู้เล่นขุดและสร้างแล้ว
+bool canWalk = tiles[y * chunkSize + x].Walkable;
 ```
+ระบบอื่นต้องใช้ `GroundTile` เสมอ ถ้าอ่าน `UndergroundChunk` ตรง ๆ จะไม่เห็นสิ่งที่ผู้เล่นเปลี่ยน
 
 ## Logger
 **ทดสอบด้วยมือ:** กด Play แล้วเลือกเมนู Hollow Choir > Log > Write sample logs จากนั้นเลือก Open log folder ตัวอย่างนี้มี ERROR สองรายการโดยตั้งใจ

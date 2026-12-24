@@ -62,12 +62,6 @@ namespace HollowChoir.World
             return _routes.Apply(x, y, _map.TileAt(x, y));
         }
 
-        /// <summary>เดินผ่านช่องนี้ได้หรือไม่ น้ำยังเดินผ่านไม่ได้</summary>
-        public static bool IsWalkable(MacroTile macro, TileVariant tile)
-        {
-            return macro.Terrain == TerrainKind.Floor && !tile.Solid;
-        }
-
         /// <summary>chunk นี้มีส่วนที่อยู่ในกรอบสี่เหลี่ยมของโลกหรือไม่</summary>
         public bool Contains(ChunkCoord chunk)
         {

@@ -51,7 +51,7 @@ namespace HollowChoir.Tests
             GameLog.Shutdown();
         }
 
-        static UndergroundWorld ShippedWorld(long seed)
+        internal static UndergroundWorld ShippedWorld(long seed)
         {
             string folder = Path.Combine(Application.streamingAssetsPath, "Config");
             return new UndergroundWorld(
@@ -198,14 +198,6 @@ namespace HollowChoir.Tests
 
         // ---------- เดิน ----------
 
-        static bool Overlaps(float x, float y, Func<int, int, bool> isBlocked)
-        {
-            for (int ty = (int)Math.Floor(y - Half); ty <= (int)Math.Floor(y + Half); ty++)
-                for (int tx = (int)Math.Floor(x - Half); tx <= (int)Math.Floor(x + Half); tx++)
-                    if (isBlocked(tx, ty)) return true;
-            return false;
-        }
-
         [Test]
         public void Walking_NeverEntersAWall_EvenWithLongFrames()
         {
@@ -221,7 +213,7 @@ namespace HollowChoir.Tests
             {
                 double angle = random.NextDouble() * Math.PI * 2, distance = random.NextDouble() * (i % 50 == 0 ? 5 : 0.2);
                 TileMovement.Move(ref px, ref py, (float)(Math.Cos(angle) * distance), (float)(Math.Sin(angle) * distance), Half, Blocked);
-                if (Overlaps(px, py, Blocked)) entered++;
+                if (TileMovement.Overlaps(px, py, Half, Blocked)) entered++;
                 visited.Add(((int)Math.Floor(px), (int)Math.Floor(py)));
             }
 
@@ -247,13 +239,23 @@ namespace HollowChoir.Tests
         }
 
         [Test]
+        public void Reach_IsMeasuredToTheNearestEdgeOfTheTile()
+        {
+            Assert.That(TileMovement.DistanceToTile(2.5f, 3.5f, 2, 3), Is.Zero);
+            Assert.That(TileMovement.DistanceToTile(2.5f, 3.5f, 4, 3), Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(TileMovement.DistanceToTile(2.5f, 3.5f, -1, -1), Is.EqualTo(Math.Sqrt(2.5 * 2.5 + 3.5 * 3.5)).Within(0.0001));
+            Assert.That(TileMovement.Overlaps(0.75f, 0.5f, Half, (x, y) => x == 1 && y == 0), Is.True);
+            Assert.That(TileMovement.Overlaps(0.65f, 0.5f, Half, (x, y) => x == 1 && y == 0), Is.False);
+        }
+
+        [Test]
         public void StartTile_IsWalkable_InEveryWorld()
         {
             for (long seed = Seed; seed < Seed + 5; seed++)
             {
                 UndergroundWorld world = ShippedWorld(seed);
                 UndergroundChunk chunk = world.GenerateChunk(new ChunkCoord(0, 0));
-                Assert.That(UndergroundWorld.IsWalkable(chunk.Macro[0], world.Tiles[chunk.Tiles[0]]), Is.True, "seed " + seed);
+                Assert.That(new GroundTile(chunk.Macro[0], world.Tiles[chunk.Tiles[0]], null).Walkable, Is.True, "seed " + seed);
             }
         }
 
@@ -269,7 +271,7 @@ namespace HollowChoir.Tests
                 for (int t = 0; t < chunk.Tiles.Length; t++)
                 {
                     TileVariant tile = world.Tiles[chunk.Tiles[t]];
-                    if (chunk.Macro[t].Terrain == TerrainKind.Floor && !UndergroundWorld.IsWalkable(chunk.Macro[t], tile)) solid.Add(tile.Id);
+                    if (chunk.Macro[t].Terrain == TerrainKind.Floor && !new GroundTile(chunk.Macro[t], tile, null).Walkable) solid.Add(tile.Id);
                     if (tile.Solid && chunk.Macro[t].Area != AreaKind.Wild) onRoute++;
                 }
             }
@@ -311,13 +313,16 @@ namespace HollowChoir.Tests
         [Test]
         public void ChunkMesh_HasEveryVisibleWall_AlsoAcrossChunkBorders()
         {
-            UndergroundWorld world = ShippedWorld(Seed);
-            int size = world.Config.chunkSize;
+            // ขุดและสร้างแบบสุ่มก่อน ผนังต้องถูกแม้ช่องข้างเคียงที่เปลี่ยนไปอยู่คนละ chunk
+            EditedUnderground ground = DiggingTests.Ground();
+            var random = new System.Random(5);
+            for (int i = 0; i < 1500; i++) ground.Edits.Set(random.Next(-40, 70), random.Next(-40, 70), new TileEdit(true, (byte)random.Next(2)));
+            int size = ground.World.Config.chunkSize;
             int problems = 0, walls = 0, borderWalls = 0;
             for (int i = 0; i < 9; i++)
             {
                 var coord = new ChunkCoord(i % 3 - 1, i / 3 - 1);
-                MeshData mesh = PlaceholderMeshes.Chunk(world, world.GenerateChunk(coord));
+                MeshData mesh = PlaceholderMeshes.Chunk(ground, coord, ground.Apply(ground.World.GenerateChunk(coord)));
                 Assert.That(mesh.Colors.Count, Is.EqualTo(mesh.Vertices.Count));
                 var faces = new HashSet<(int x, int y, bool sideX)>();
                 for (int t = 0; t < mesh.Triangles.Count; t += 3)
@@ -331,8 +336,7 @@ namespace HollowChoir.Tests
 
                 bool IsRock(int x, int y)
                 {
-                    TerrainKind terrain = world.MacroAt(coord.X * size + x, coord.Y * size + y).Terrain;
-                    return terrain == TerrainKind.Rock || terrain == TerrainKind.Bedrock;
+                    return PlaceholderLook.HeightOf(ground.SurfaceAt(coord.X * size + x, coord.Y * size + y)) == PlaceholderLook.RockHeight;
                 }
 
                 for (int y = 0; y < size; y++)

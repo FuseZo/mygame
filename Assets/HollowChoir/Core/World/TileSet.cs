@@ -13,18 +13,26 @@ namespace HollowChoir.World
         /// <summary>ช่องนี้เป็นส่วนไหนของวัตถุหลายช่อง นับจากมุมตะวันตกเฉียงใต้</summary>
         public readonly int PartX;
         public readonly int PartY;
+        /// <summary>ขนาดของวัตถุทั้งชิ้น</summary>
+        public readonly int Width;
+        public readonly int Height;
         /// <summary>เดินผ่านไม่ได้</summary>
         public readonly bool Solid;
         /// <summary>ชื่อขอบ เหนือ ตะวันออก ใต้ ตะวันตก</summary>
         public readonly IReadOnlyList<string> Edges;
         internal readonly int[] Sockets;
 
-        internal TileVariant(string id, int rotation, int partX, int partY, bool solid, string[] edges, int[] sockets)
+        /// <summary>เป็นวัตถุที่ขุดออกได้ทั้งชิ้น ไม่ใช่ลายพื้นหรือของตกแต่ง</summary>
+        public bool IsObject => Solid || Width * Height > 1;
+
+        internal TileVariant(string id, int rotation, int partX, int partY, int width, int height, bool solid, string[] edges, int[] sockets)
         {
             Id = id;
             Rotation = rotation;
             PartX = partX;
             PartY = partY;
+            Width = width;
+            Height = height;
             Solid = solid;
             Edges = edges;
             Sockets = sockets;
@@ -179,7 +187,7 @@ namespace HollowChoir.World
                 y == 0 ? outer[2] : Vertical(y - 1),
                 x == 0 ? outer[3] : Horizontal(x - 1)
             };
-            _variants.Add(new TileVariant(tile.id, rotation, x, y, tile.solid, edges, Array.ConvertAll(edges, SocketFor)));
+            _variants.Add(new TileVariant(tile.id, rotation, x, y, width, height, tile.solid, edges, Array.ConvertAll(edges, SocketFor)));
             _sources.Add(tile);
         }
 

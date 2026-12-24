@@ -6,18 +6,48 @@ using UnityEngine;
 
 namespace HollowChoir.Game
 {
-    /// <summary>สร้างแผนที่ใต้ดินจาก underground.json และ underground_tiles.json ใน StreamingAssets/Config</summary>
+    /// <summary>สร้างแผนที่ใต้ดินจากไฟล์ใน StreamingAssets/Config</summary>
     public static class UndergroundLoader
     {
         static readonly ModuleLog Log = GameLog.For("WorldGen");
 
+        /// <summary>แผนที่ตั้งต้นจาก underground.json และ underground_tiles.json</summary>
         /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว) ห้ามสร้างโลกต่อด้วยค่าอื่น เพราะจะไม่ตรงกับเซฟเดิม</returns>
         public static bool TryCreateWorld(long worldSeed, out UndergroundWorld world)
         {
+            return TryCreateWorld(worldSeed, out world, out _);
+        }
+
+        /// <summary>แผนที่ตั้งต้น พร้อมกฎการขุดและสร้างจาก digging.json</summary>
+        /// <param name="mapVersion">เปลี่ยนเมื่อไฟล์ที่ใช้สร้างแผนที่ถูกแก้ เก็บไว้ในเซฟ</param>
+        /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว)</returns>
+        public static bool TryCreateGround(long worldSeed, out EditedUnderground ground, out string mapVersion)
+        {
+            ground = null;
+            if (!TryCreateWorld(worldSeed, out UndergroundWorld world, out mapVersion)) return false;
+            if (!TryRead("digging.json", out DiggingConfig digging)) return false;
+
+            try
+            {
+                ground = new EditedUnderground(world, digging);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Cannot use digging.json", new { digging = JsonUtility.ToJson(digging) }, ex);
+                return false;
+            }
+        }
+
+        static bool TryCreateWorld(long worldSeed, out UndergroundWorld world, out string mapVersion)
+        {
             world = null;
+            mapVersion = null;
             if (!TryRead("underground.json", out UndergroundConfig config)) return false;
             if (!TryRead("underground_tiles.json", out TileSetConfig tiles)) return false;
 
+            string files = JsonUtility.ToJson(config) + JsonUtility.ToJson(tiles); // ไม่ใช้ข้อความในไฟล์ตรง ๆ เพราะเว้นวรรคต่างกันก็ไม่ใช่แผนที่ใหม่
+            mapVersion = StableHash.Seed(0, files).ToString("x8");
             try
             {
                 world = new UndergroundWorld(config, tiles, worldSeed);

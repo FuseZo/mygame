@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace HollowChoir.World
+{
+    /// <summary>รูปแบบของไฟล์ digging.json (ชื่อ field ต้องตรงกับ key ใน JSON) แก้ไฟล์นี้ได้โดยแผนที่ไม่เปลี่ยน</summary>
+    [Serializable]
+    public sealed class DiggingConfig
+    {
+        /// <summary>id ของหินธรรมดาที่ไม่มีแร่</summary>
+        public const string Rock = "rock";
+        public const string OnFloor = "floor";
+        public const string OnWater = "water";
+
+        /// <summary>สิ่งที่ขุดได้ id คือ "rock", id ของแร่ใน underground.json หรือ id ของวัตถุใน underground_tiles.json</summary>
+        [Serializable]
+        public sealed class Dig
+        {
+            public string id;
+            public float seconds;
+            /// <summary>ของที่ได้</summary>
+            public string item;
+            public int amount;
+        }
+
+        /// <summary>สิ่งที่ผู้เล่นสร้างได้ ขุดออกแล้วได้ของคืนเท่าที่จ่าย</summary>
+        [Serializable]
+        public sealed class Block
+        {
+            public string id;
+            /// <summary>วางบน "floor" หรือ "water"</summary>
+            public string[] on;
+            /// <summary>true = เป็นกำแพง, false = เดินบนได้</summary>
+            public bool solid;
+            /// <summary>เวลาที่ใช้ขุดออก</summary>
+            public float seconds;
+            public string item;
+            public int cost;
+        }
+
+        const int MaxBlocks = 250;
+
+        /// <summary>ขุดและสร้างได้ไกลจากตัวละครกี่ช่อง วัดถึงขอบช่องที่ใกล้ที่สุด</summary>
+        public float reach;
+        public Dig[] dig = new Dig[0];
+        public Block[] blocks = new Block[0];
+
+        /// <summary>คืนรายการปัญหาทั้งหมด ว่าง = ใช้ได้</summary>
+        public List<string> Validate(UndergroundWorld world)
+        {
+            var problems = new List<string>();
+            if (!(reach >= 0.5f && reach <= 10)) problems.Add("reach must be 0.5 to 10");
+
+            CheckIds("dig", dig?.Select(d => d?.id), problems);
+            CheckIds("blocks", blocks?.Select(b => b?.id), problems);
+            if (problems.Count > 0) return problems;
+
+            var needed = new HashSet<string>(world.Config.ores.Select(ore => ore.id)) { Rock };
+            for (int i = 0; i < world.Tiles.Count; i++)
+                if (world.Tiles[i].IsObject) needed.Add(world.Tiles[i].Id);
+            foreach (string id in needed.Except(dig.Select(d => d.id))) problems.Add("dig: '" + id + "' is on the map but has no entry");
+            foreach (string id in dig.Select(d => d.id).Except(needed)) problems.Add("dig." + id + ": no such ore or object");
+
+            foreach (Dig entry in dig) CheckCost("dig." + entry.id, entry.seconds, entry.item, "amount", entry.amount, problems);
+            if (blocks.Length > MaxBlocks) problems.Add("blocks must have at most " + MaxBlocks + " entries");
+            foreach (Block block in blocks)
+            {
+                string key = "blocks." + block.id;
+                CheckCost(key, block.seconds, block.item, "cost", block.cost, problems);
+                if (!(block.on?.Length > 0) || block.on.Any(name => name != OnFloor && name != OnWater)) problems.Add(key + ".on must be floor, water or both");
+                if (dig.All(d => d.item != block.item)) problems.Add(key + ".item: digging never gives '" + block.item + "'");
+            }
+
+            return problems;
+        }
+
+        static void CheckIds(string key, IEnumerable<string> ids, List<string> problems)
+        {
+            string[] list = ids?.ToArray() ?? new string[0];
+            if (list.Length == 0) problems.Add(key + " must not be empty");
+            if (list.Any(string.IsNullOrWhiteSpace)) problems.Add(key + ": every entry needs an id");
+            if (list.Distinct().Count() != list.Length) problems.Add(key + ": ids must be unique");
+        }
+
+        static void CheckCost(string key, float seconds, string item, string amountName, int amount, List<string> problems)
+        {
+            if (!(seconds > 0 && seconds <= 60)) problems.Add(key + ".seconds must be more than 0 and at most 60");
+            if (string.IsNullOrWhiteSpace(item)) problems.Add(key + ".item must not be empty");
+            if (amount < 1 || amount > 999) problems.Add(key + "." + amountName + " must be 1 to 999");
+        }
+    }
+}
