@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using HollowChoir.Game;
 using HollowChoir.World;
 using UnityEngine;
 
@@ -16,28 +17,6 @@ namespace HollowChoir.EditorTools
         public static readonly Color32 Arena = new Color32(214, 40, 48, 255);
         static readonly Color32 Line = new Color32(250, 250, 250, 255);
         static readonly Color32 Object = new Color32(255, 210, 40, 255);
-
-        // เรียงตามลำดับใน underground.json ถ้าเพิ่มเกินจำนวนสีจะวนกลับมาใช้สีแรก
-        static readonly Color32[] Biomes =
-        {
-            new Color32(226, 205, 160, 255), new Color32(122, 156, 88, 255), new Color32(168, 150, 116, 255),
-            new Color32(150, 140, 178, 255), new Color32(92, 176, 160, 255), new Color32(198, 84, 140, 255)
-        };
-
-        static readonly Color32[] Ores =
-        {
-            new Color32(255, 146, 60, 255), new Color32(235, 238, 245, 255), new Color32(120, 255, 240, 255)
-        };
-
-        public static Color32 BiomeColor(int index)
-        {
-            return Biomes[index % Biomes.Length];
-        }
-
-        public static Color32 OreColor(int index)
-        {
-            return Ores[index % Ores.Length];
-        }
 
         /// <summary>โลกทั้งใบ ภาพใหญ่เท่านั้น ไม่รวมไทล์ WFC</summary>
         /// <param name="size">ความกว้างของภาพเป็นพิกเซล</param>
@@ -118,10 +97,9 @@ namespace HollowChoir.EditorTools
         {
             Color32 ground = tile.Id == "water_deep" ? DeepWater
                 : macro.Area == AreaKind.Wild ? ColorOf(macro)
-                : Mix(ColorOf(macro), BiomeColor(macro.Biome));
-            // ขอบที่ชื่อไม่ใช่พื้นธรรมดาคือแนวที่ต้องต่อกัน ชื่อที่มี ':' คือรอยต่อภายในวัตถุหลายช่อง
-            bool isObject = tile.Edges.Any(e => e.Contains(':'));
-            bool isProp = !isObject && tile.Edges.All(IsPlain) && !Plain.Contains(tile.Id);
+                : Mix(ColorOf(macro), PlaceholderLook.BiomeColor(macro.Biome));
+            bool isObject = PlaceholderLook.IsLargeObject(tile);
+            bool isProp = PlaceholderLook.IsProp(tile);
             int middle = tilePixels / 2;
 
             for (int y = 0; y < tilePixels; y++)
@@ -131,16 +109,16 @@ namespace HollowChoir.EditorTools
                     Color32 color = ground;
                     if (isObject)
                     {
-                        bool rim = y == tilePixels - 1 && IsPlain(tile.Edges[0]) || x == tilePixels - 1 && IsPlain(tile.Edges[1])
-                            || y == 0 && IsPlain(tile.Edges[2]) || x == 0 && IsPlain(tile.Edges[3]);
+                        bool rim = y == tilePixels - 1 && PlaceholderLook.IsPlainEdge(tile.Edges[0]) || x == tilePixels - 1 && PlaceholderLook.IsPlainEdge(tile.Edges[1])
+                            || y == 0 && PlaceholderLook.IsPlainEdge(tile.Edges[2]) || x == 0 && PlaceholderLook.IsPlainEdge(tile.Edges[3]);
                         color = rim ? Object : Mix(ground, Object);
                     }
                     else if (isProp)
                     {
                         if (Near(x, middle, 2) && Near(y, middle, 2)) color = Object;
                     }
-                    else if (Near(x, middle, 1) && (y >= middle && !IsPlain(tile.Edges[0]) || y <= middle && !IsPlain(tile.Edges[2]))
-                        || Near(y, middle, 1) && (x >= middle && !IsPlain(tile.Edges[1]) || x <= middle && !IsPlain(tile.Edges[3])))
+                    else if (Near(x, middle, 1) && (y >= middle && !PlaceholderLook.IsPlainEdge(tile.Edges[0]) || y <= middle && !PlaceholderLook.IsPlainEdge(tile.Edges[2]))
+                        || Near(y, middle, 1) && (x >= middle && !PlaceholderLook.IsPlainEdge(tile.Edges[1]) || x <= middle && !PlaceholderLook.IsPlainEdge(tile.Edges[3])))
                     {
                         color = Line;
                     }
@@ -148,16 +126,6 @@ namespace HollowChoir.EditorTools
                     pixels[(bottom + y) * size + left + x] = color;
                 }
             }
-        }
-
-        static readonly string[] Plain =
-        {
-            "bedrock", "floor", "floor_cracked", "rock", "rock_loose", "water_shallow", "water_deep", "path", "path_worn", "arena_floor"
-        };
-
-        static bool IsPlain(string edge)
-        {
-            return edge == TileSet.OpenEdge || edge == "shore" || edge == "deep";
         }
 
         static bool Near(int value, int middle, int width)
@@ -188,8 +156,8 @@ namespace HollowChoir.EditorTools
             {
                 case TerrainKind.Bedrock: return Bedrock;
                 case TerrainKind.Water: return Water;
-                case TerrainKind.Floor: return BiomeColor(tile.Biome);
-                default: return tile.Ore == MacroTile.None ? Darken(BiomeColor(tile.Biome)) : OreColor(tile.Ore);
+                case TerrainKind.Floor: return PlaceholderLook.BiomeColor(tile.Biome);
+                default: return tile.Ore == MacroTile.None ? Darken(PlaceholderLook.BiomeColor(tile.Biome)) : PlaceholderLook.OreColor(tile.Ore);
             }
         }
 

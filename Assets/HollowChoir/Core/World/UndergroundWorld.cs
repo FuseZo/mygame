@@ -62,6 +62,12 @@ namespace HollowChoir.World
             return _routes.Apply(x, y, _map.TileAt(x, y));
         }
 
+        /// <summary>เดินผ่านช่องนี้ได้หรือไม่ น้ำยังเดินผ่านไม่ได้</summary>
+        public static bool IsWalkable(MacroTile macro, TileVariant tile)
+        {
+            return macro.Terrain == TerrainKind.Floor && !tile.Solid;
+        }
+
         /// <summary>chunk นี้มีส่วนที่อยู่ในกรอบสี่เหลี่ยมของโลกหรือไม่</summary>
         public bool Contains(ChunkCoord chunk)
         {
@@ -114,7 +120,7 @@ namespace HollowChoir.World
             {
                 Log.Warn("WFC found no solution, keeping the tiles of the previous layer",
                     new { layer, originX, originY, size = _size, attempts = attempt, WorldSeed }, null,
-                    new ChunkCoord(FloorDivide(originX, _size), FloorDivide(originY, _size)));
+                    ChunkCoord.Containing(originX, originY, _size));
             }
 
             var block = new ushort[_size * _size];
@@ -132,11 +138,11 @@ namespace HollowChoir.World
         {
             for (int y = 0; y < side;)
             {
-                int blockY = FloorDivide(originY + y, _size), localY = originY + y - blockY * _size;
+                int blockY = ChunkCoord.FloorDivide(originY + y, _size), localY = originY + y - blockY * _size;
                 int rows = Math.Min(_size - localY, side - y);
                 for (int x = 0; x < side;)
                 {
-                    int blockX = FloorDivide(originX + x, _size), localX = originX + x - blockX * _size;
+                    int blockX = ChunkCoord.FloorDivide(originX + x, _size), localX = originX + x - blockX * _size;
                     int columns = Math.Min(_size - localX, side - x);
                     T[] block = cache.Get(layer, blockX, blockY);
                     for (int row = 0; row < rows; row++)
@@ -189,11 +195,6 @@ namespace HollowChoir.World
         int OffsetY(int layer)
         {
             return (layer >> 1) * _size / 2;
-        }
-
-        static int FloorDivide(int value, int divisor)
-        {
-            return value >= 0 ? value / divisor : -((divisor - 1 - value) / divisor);
         }
     }
 }

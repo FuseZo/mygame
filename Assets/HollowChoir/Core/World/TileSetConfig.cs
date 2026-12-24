@@ -30,6 +30,8 @@ namespace HollowChoir.World
             public bool rotate;
             /// <summary>ไทล์สำรอง ใช้เริ่มต้นและใช้เมื่อ WFC หาคำตอบไม่ได้ ต้องมีหนึ่งแบบต่อพื้นและไบโอม</summary>
             public bool fallback;
+            /// <summary>เดินผ่านไม่ได้ เช่น ซากรถถัง ใช้กับ route และ arena ไม่ได้ เพราะทางไปบอสต้องเดินได้เสมอ</summary>
+            public bool solid;
             /// <summary>ขนาดของวัตถุหลายช่อง เช่น ซากรถถัง 3x2 ไม่ใส่ = 1</summary>
             public int width;
             public int height;
