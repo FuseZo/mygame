@@ -11,6 +11,8 @@ namespace HollowChoir.Game
         /// <summary>alpha 255 = โปร่งได้เมื่อบังตัวละคร, 0 = ทึบเสมอ</summary>
         public readonly List<Color32> Colors = new List<Color32>();
         public readonly List<int> Triangles = new List<int>();
+        /// <summary>ว่าง = mesh ที่ไม่ใช้ภาพ</summary>
+        public readonly List<Vector2> Uvs = new List<Vector2>();
 
         /// <summary>สี่เหลี่ยมหนึ่งแผ่น จุดเรียงตามเข็มนาฬิกาเมื่อมองจากด้านหน้า</summary>
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 color)
@@ -27,6 +29,27 @@ namespace HollowChoir.Game
             Triangles.Add(first);
             Triangles.Add(first + 2);
             Triangles.Add(first + 3);
+        }
+
+        /// <summary>ภาพจาก atlas บนระนาบ xy ที่ด้านหน้าหันไปทาง -z ห้ามปนกับแผ่นที่ไม่มีภาพใน mesh เดียวกัน</summary>
+        /// <param name="position">ตำแหน่งในฉากของจุดอ้างอิงของภาพ</param>
+        /// <param name="canFade">true = โปร่งได้เมื่อบังตัวละคร</param>
+        public void Sprite(PixelSprite sprite, Vector3 position, bool canFade)
+        {
+            const float unit = PixelArt.PixelsPerUnit, atlas = PixelArt.AtlasSize;
+            // หดเข้าเล็กน้อย ขอบภาพจึงไม่ดึงพิกเซลของภาพข้าง ๆ มา
+            const float inset = 1 / 64f;
+            float left = position.x - sprite.AnchorX / unit, right = left + sprite.Width / unit;
+            float top = position.y + sprite.AnchorY / unit, bottom = top - sprite.Height / unit;
+            float u0 = (sprite.X + inset) / atlas, u1 = (sprite.X + sprite.Width - inset) / atlas;
+            float v0 = 1 - (sprite.Y + sprite.Height - inset) / atlas, v1 = 1 - (sprite.Y + inset) / atlas;
+
+            Quad(new Vector3(left, bottom, position.z), new Vector3(left, top, position.z), new Vector3(right, top, position.z), new Vector3(right, bottom, position.z),
+                new Color32(255, 255, 255, canFade ? (byte)255 : (byte)0));
+            Uvs.Add(new Vector2(u0, v0));
+            Uvs.Add(new Vector2(u0, v1));
+            Uvs.Add(new Vector2(u1, v1));
+            Uvs.Add(new Vector2(u1, v0));
         }
 
         /// <summary>แผ่นราบหงายขึ้น</summary>
@@ -52,6 +75,7 @@ namespace HollowChoir.Game
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 }; // chunk ใหญ่มีจุดเกิน 65535 ได้
             mesh.SetVertices(Vertices);
             mesh.SetColors(Colors);
+            if (Uvs.Count > 0) mesh.SetUVs(0, Uvs);
             mesh.SetTriangles(Triangles, 0);
             mesh.UploadMeshData(true);
             return mesh;

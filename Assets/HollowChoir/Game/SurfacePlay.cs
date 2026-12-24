@@ -1,0 +1,247 @@
+using System.Linq;
+using HollowChoir.Logging;
+using HollowChoir.World;
+using UnityEngine;
+
+namespace HollowChoir.Game
+{
+    /// <summary>เล่นบนดิน: เก็บพืชป่า ทำฟาร์ม นอนที่บ้าน และลงใต้ดิน</summary>
+    sealed class SurfacePlay : PlayMap
+    {
+        const int LogChunkSize = 32;
+        const float CameraDistance = 100f;
+        /// <summary>ความกว้างครึ่งช่องบนจอเมื่อหนึ่งช่องกว้าง 1 หน่วย ใช้ให้ซูมเท่ากับใต้ดิน</summary>
+        const float HalfTileOnScreen = 0.70710678f;
+        const float PlayerCenterHeight = 0.9f;
+        const float SeeThroughRadius = 2.2f;
+
+        static readonly ModuleLog Log = GameLog.For("Surface");
+        static readonly ModuleLog PlayerLog = GameLog.For("Player");
+        static readonly Color Night = new Color(0.36f, 0.42f, 0.72f);
+        static readonly Color Dusk = new Color(0.98f, 0.7f, 0.55f);
+
+        readonly Farm _farm;
+        readonly SurfaceMap _map;
+        readonly SurfaceView _view;
+        readonly MeshFilter _outline;
+        readonly Mesh _outlineNear;
+        readonly Mesh _outlineFar;
+        readonly Transform _progress;
+
+        (Vector2Int tile, FarmJobKind kind)? _working;
+        float _workSeconds;
+        Vector2Int? _planted;
+        int _crop;
+
+        public override string Name => "Village";
+
+        public override string Help => "WASD: walk     Hold left click: gather, till, water, harvest     Right click: plant";
+
+        public override string Choices => "Plant: " + string.Join("  ", _farm.Config.crops.Select((crop, i) =>
+            (i == _crop ? "> " : "   ") + (i + 1) + " " + crop.id + " (" + Session.Items.Count(crop.seed) + " seeds, " + crop.days + " days)"));
+
+        public override int ChoiceCount => _farm.Config.crops.Length;
+
+        public override string Details => "Player " + Describe(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y))
+            + "\nMouse  " + (Target is Vector2Int target ? Describe(target.x, target.y) + (TargetInReach ? "" : "  (too far)") : "-")
+            + "\nWay down " + DistanceTo(_map.WayDown) + " tiles away     Home " + DistanceTo(_map.Home) + " tiles away";
+
+        public override UseKind UseHere => DistanceTo(_map.WayDown) < 1 ? UseKind.GoDown
+            : TileMovement.DistanceToArea(Player.X, Player.Y, _map.Home.DoorX, _map.Home.DoorY, 2, 1) <= 0.5f ? UseKind.Sleep
+            : UseKind.None;
+
+        public override ChunkCoord PlayerChunk => ChunkCoord.Containing(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y), LogChunkSize);
+
+        public SurfacePlay(PlaySession session, Farm farm, Material sprites, Transform parent)
+            : base(session, "Surface", parent)
+        {
+            _farm = farm;
+            _map = farm.Map;
+            _view = new SurfaceView(farm, sprites, Root);
+            _outlineNear = Mark(PixelArt.OutlineNear);
+            _outlineFar = Mark(PixelArt.OutlineFar);
+            _outline = UndergroundView.CreateObject("Target outline", _outlineNear, sprites, Root);
+            _progress = UndergroundView.CreateObject("Work progress", Mark(PixelArt.Progress), sprites, Root).transform;
+        }
+
+        static Mesh Mark(PixelSprite sprite)
+        {
+            var mesh = new MeshData();
+            mesh.Sprite(sprite, Vector3.zero, false);
+            return mesh.ToMesh("Tile mark");
+        }
+
+        public void RefreshAll()
+        {
+            _view.RefreshAll();
+        }
+
+        public override void Enter()
+        {
+            _working = null;
+            if (!TileMovement.Overlaps(Player.X, Player.Y, PlayerBody.HalfSize, IsBlocked)) return;
+            Log.Warn("The saved position is blocked, moving to the front door", new { x = Player.X, y = Player.Y }, null, PlayerChunk);
+            Player.X = _map.Home.DoorX + 0.5f;
+            Player.Y = _map.Home.DoorY + 0.5f;
+        }
+
+        public override void Update()
+        {
+            PlaceCamera();
+            SetDaylight();
+            FindTarget();
+            Work();
+            Plant();
+        }
+
+        /// <summary>ซูมเป็นจำนวนเท่าเต็ม และขยับทีละพิกเซลของจอ ภาพพิกเซลจึงไม่สั่นหรือเบี้ยว</summary>
+        void PlaceCamera()
+        {
+            Camera camera = Session.Camera;
+            float artHeight = 2 * Session.CameraSize / HalfTileOnScreen * PixelArt.PixelsPerUnit;
+            int zoom = Mathf.Max(1, Mathf.RoundToInt(camera.pixelRect.height / artHeight));
+            float pixel = 1f / (zoom * PixelArt.PixelsPerUnit);
+            Vector3 feet = SurfaceView.ToScene(Player.X, Player.Y);
+            feet.x = Mathf.Round(feet.x / pixel) * pixel;
+            feet.y = Mathf.Round(feet.y / pixel) * pixel;
+            Player.Place(feet, Quaternion.identity, new Vector3(1, 1, 1));
+
+            // จอที่กว้างหรือสูงเป็นเลขคี่มีกลางจออยู่กลางพิกเซล ต้องเลื่อนครึ่งพิกเซลให้ขอบภาพตรงกับขอบพิกเซล
+            float shiftX = Mathf.RoundToInt(camera.pixelRect.width) % 2 * pixel / 2, shiftY = Mathf.RoundToInt(camera.pixelRect.height) % 2 * pixel / 2;
+            camera.orthographicSize = camera.pixelRect.height * pixel / 2;
+            camera.transform.SetPositionAndRotation(new Vector3(feet.x + shiftX, feet.y + 1 + shiftY, -CameraDistance), Quaternion.identity);
+            Shader.SetGlobalVector(PlayerProperty, new Vector4(feet.x, feet.y + PlayerCenterHeight, feet.z, SeeThroughRadius));
+        }
+
+        void SetDaylight()
+        {
+            float day = Session.Clock.Daylight;
+            Color light = day < 0.5f ? Color.Lerp(Night, Dusk, day * 2) : Color.Lerp(Dusk, new Color(1, 1, 1), day * 2 - 1);
+            Shader.SetGlobalVector(LightProperty, new Vector4(light.r, light.g, light.b, 1));
+            Session.Camera.backgroundColor = new Color(0.1f * light.r, 0.2f * light.g, 0.18f * light.b);
+        }
+
+        void FindTarget()
+        {
+            SetTarget(null);
+            Camera camera = Session.Camera;
+            if (camera.pixelRect.Contains(Input.mousePosition))
+            {
+                Vector3 point = camera.ScreenPointToRay(Input.mousePosition).origin;
+                Vector2Int pointed = SurfaceView.TileAt(point.x, point.y);
+                if (_map.At(pointed.x, pointed.y).Kind != SurfaceKind.Outside) SetTarget(pointed);
+            }
+
+            _outline.gameObject.SetActive(Target.HasValue);
+            if (!(Target is Vector2Int tile)) return;
+
+            _outline.sharedMesh = TargetInReach ? _outlineNear : _outlineFar;
+            _outline.transform.position = OnGround(tile, SurfaceView.MarkDepth);
+        }
+
+        static Vector3 OnGround(Vector2Int tile, float depth)
+        {
+            Vector3 middle = SurfaceView.ToScene(tile.x + 0.5f, tile.y + 0.5f);
+            return new Vector3(middle.x, middle.y, depth);
+        }
+
+        /// <summary>กดเมาส์ซ้ายค้าง งานของช่องนั้นทำต่อกันเอง เช่น พรวนเสร็จแล้วรดน้ำ</summary>
+        void Work()
+        {
+            Vector2Int tile = Target.GetValueOrDefault();
+            FarmJob job = Input.GetMouseButton(0) && TargetInReach ? _farm.JobAt(tile.x, tile.y) : default;
+            bool hasTool = job.Tool == null || Session.Items.Count(job.Tool) > 0;
+            _progress.gameObject.SetActive(job.Kind != FarmJobKind.None && hasTool);
+            if (job.Kind == FarmJobKind.None)
+            {
+                _working = null;
+                return;
+            }
+
+            if (_working != (tile, job.Kind))
+            {
+                _working = (tile, job.Kind);
+                _workSeconds = 0;
+                PlayerLog.Received("farm input", new { tile.x, tile.y, job = job.Kind, job.Tool, hasTool }, PlayerChunk);
+            }
+
+            if (!hasTool)
+            {
+                Session.Message = "You need a " + job.Tool + " here, make one near a workbench";
+                return;
+            }
+
+            _workSeconds += Time.deltaTime;
+            float done = Mathf.Min(1, _workSeconds / job.Seconds);
+            _progress.position = OnGround(tile, SurfaceView.MarkDepth + 1);
+            _progress.localScale = new Vector3(done, done, 1);
+            if (done < 1) return;
+
+            Session.Message = _farm.Do(tile.x, tile.y, Session.Items);
+            _view.Refresh(tile.x, tile.y);
+            _working = null;
+        }
+
+        public override void Choose(int choice)
+        {
+            _crop = choice;
+            PlayerLog.Received("choose crop", new { _farm.Config.crops[choice].id }, PlayerChunk);
+        }
+
+        /// <summary>คลิกขวาปลูกเมล็ดที่เลือกไว้ กดค้างแล้วลากปลูกหลายช่องได้</summary>
+        void Plant()
+        {
+            if (!Input.GetMouseButton(1)) _planted = null;
+            if (!Input.GetMouseButton(1) || !(Target is Vector2Int tile) || _planted == tile) return;
+
+            _planted = tile;
+            string crop = _farm.Config.crops[_crop].id;
+            PlayerLog.Received("plant input", new { tile.x, tile.y, crop, inReach = TargetInReach }, PlayerChunk);
+            if (!TargetInReach)
+            {
+                Session.Message = "Too far away";
+                return;
+            }
+
+            if (_farm.TryPlant(tile.x, tile.y, _crop, Session.Items, out string problem))
+            {
+                _view.Refresh(tile.x, tile.y);
+                Session.Message = "Planted " + crop;
+            }
+            else
+            {
+                Session.Message = "Cannot plant " + crop + ": " + problem;
+            }
+        }
+
+        /// <summary>บนดินยังสร้างอะไรไม่ได้</summary>
+        public override bool IsNear(string block)
+        {
+            return false;
+        }
+
+        public override bool IsBlocked(int x, int y)
+        {
+            return !_map.At(x, y).Walkable;
+        }
+
+        int DistanceTo(SurfaceBuilding building)
+        {
+            return Mathf.FloorToInt(TileMovement.DistanceToArea(Player.X, Player.Y, building.X, building.Y, building.Size, building.Size));
+        }
+
+        string Describe(int x, int y)
+        {
+            string text = "(" + x + ", " + y + ")  ";
+            foreach (SurfaceBuilding building in _map.Buildings)
+                if (building.Covers(x, y, 0)) return text + (building.Kind == BuildingKind.WayDown ? "way down" : building.Kind == BuildingKind.Home ? "your home" : "villager's house");
+
+            Soil soil = _farm.SoilAt(x, y);
+            if (!soil.Tilled) return text + (_farm.Picked.ContainsKey((x, y)) ? "gathered, it grows back" : _map.At(x, y).Tile.Id);
+
+            FarmingConfig.Crop crop = _farm.CropAt(x, y);
+            return text + (crop == null ? "tilled soil" : _farm.IsRipe(x, y) ? "ripe " + crop.id : crop.id + ", day " + soil.Growth + " of " + crop.days)
+                + (soil.Watered ? ", watered" : ", dry");
+        }
+    }
+}

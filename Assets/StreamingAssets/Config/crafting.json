@@ -7,6 +7,8 @@
     "recipes": [
         { "item": "copper_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "copper", "amount": 6 }, { "item": "stone", "amount": 4 } ] },
         { "item": "iron_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "iron", "amount": 10 }, { "item": "copper", "amount": 4 } ] },
-        { "item": "echo_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "echo_crystal", "amount": 10 }, { "item": "iron", "amount": 6 } ] }
+        { "item": "echo_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "echo_crystal", "amount": 10 }, { "item": "iron", "amount": 6 } ] },
+        { "item": "hoe", "amount": 1, "unique": true, "station": "workbench", "needs": [ { "item": "copper", "amount": 2 }, { "item": "stone", "amount": 6 } ] },
+        { "item": "watering_can", "amount": 1, "unique": true, "station": "workbench", "needs": [ { "item": "copper", "amount": 5 } ] }
     ]
 }

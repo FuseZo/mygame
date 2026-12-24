@@ -40,7 +40,7 @@ namespace HollowChoir.World
     }
 
     /// <summary>
-    /// ไทล์ทั้งหมดและกฎการต่อกัน แปลงจาก underground_tiles.json ให้ WFC ใช้ได้เร็ว
+    /// ไทล์ทั้งหมดและกฎการต่อกัน แปลงจาก underground_tiles.json หรือ surface_tiles.json ให้ WFC ใช้ได้เร็ว
     /// ทิศ: 0 = เหนือ (y+1), 1 = ตะวันออก (x+1), 2 = ใต้, 3 = ตะวันตก
     /// </summary>
     public sealed class TileSet
@@ -66,25 +66,37 @@ namespace HollowChoir.World
 
         public const string OpenEdge = "open";
         const int MaxPaletteTiles = 64;
-        static readonly string[] SurfaceNames = { "bedrock", "floor", "rock", "water", "route", "arena" };
+        static readonly string[] UndergroundNames = { "bedrock", "floor", "rock", "water", "route", "arena" };
 
         readonly List<TileVariant> _variants = new List<TileVariant>();
         readonly List<TileSetConfig.Tile> _sources = new List<TileSetConfig.Tile>();
         readonly Dictionary<string, int> _sockets = new Dictionary<string, int>();
         readonly bool[,] _joins;
         readonly Palette[] _palettes;
+        readonly string[] _grounds;
+        readonly string[] _walkable;
         readonly int _biomeCount;
 
         public int Count => _variants.Count;
 
         public TileVariant this[int index] => _variants[index];
 
+        /// <summary>ไทล์ใต้ดิน</summary>
         /// <exception cref="ArgumentException">ไฟล์ไทล์ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
         public TileSet(TileSetConfig config, UndergroundConfig world)
+            : this(config, UndergroundNames, new[] { "route", "arena" }, world.biomes.Select(b => b.id).ToArray())
+        {
+        }
+
+        /// <param name="grounds">ชื่อพื้นที่ใช้ใน "on" ของไฟล์ได้</param>
+        /// <param name="walkable">พื้นที่ต้องเดินได้เสมอ จึงวางไทล์ทึบไม่ได้</param>
+        /// <exception cref="ArgumentException">ไฟล์ไทล์ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
+        public TileSet(TileSetConfig config, string[] grounds, string[] walkable, string[] biomes)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
 
-            string[] biomes = world.biomes.Select(b => b.id).ToArray();
+            _grounds = grounds;
+            _walkable = walkable;
             ThrowIfAny(CheckTiles(config, biomes));
 
             foreach (TileSetConfig.Tile tile in config.tiles) AddVariants(tile);
@@ -99,10 +111,10 @@ namespace HollowChoir.World
             }
 
             _biomeCount = biomes.Length;
-            _palettes = new Palette[SurfaceNames.Length * _biomeCount];
-            for (int surface = 0; surface < SurfaceNames.Length; surface++)
+            _palettes = new Palette[grounds.Length * _biomeCount];
+            for (int ground = 0; ground < grounds.Length; ground++)
                 for (int biome = 0; biome < _biomeCount; biome++)
-                    _palettes[surface * _biomeCount + biome] = CreatePalette(surface * _biomeCount + biome, SurfaceNames[surface], biomes[biome], problems);
+                    _palettes[ground * _biomeCount + biome] = CreatePalette(ground * _biomeCount + biome, grounds[ground], biomes[biome], problems);
             ThrowIfAny(problems);
 
             CheckFallbacksFit(problems);
@@ -122,14 +134,24 @@ namespace HollowChoir.World
             return Array.IndexOf(PaletteFor(macro).Tiles, tile) >= 0;
         }
 
+        /// <summary>tile นี้วางบนพื้นลำดับที่ ground ในไบโอมลำดับที่ biome ได้หรือไม่</summary>
+        public bool CanPlace(ushort tile, int ground, int biome)
+        {
+            return Array.IndexOf(PaletteFor(ground, biome).Tiles, tile) >= 0;
+        }
+
         internal Palette PaletteFor(MacroTile macro)
         {
             if (macro.Terrain == TerrainKind.Bedrock) return _palettes[0];
-            int surface = macro.Area == AreaKind.Wild ? (int)macro.Terrain : 3 + (int)macro.Area;
-            return _palettes[surface * _biomeCount + macro.Biome];
+            return PaletteFor(macro.Area == AreaKind.Wild ? (int)macro.Terrain : 3 + (int)macro.Area, macro.Biome);
         }
 
-        static List<string> CheckTiles(TileSetConfig config, string[] biomes)
+        internal Palette PaletteFor(int ground, int biome)
+        {
+            return _palettes[ground * _biomeCount + biome];
+        }
+
+        List<string> CheckTiles(TileSetConfig config, string[] biomes)
         {
             var problems = new List<string>();
             if (config.maxAttempts < 1 || config.maxAttempts > 100) problems.Add("maxAttempts must be 1 to 100");
@@ -145,13 +167,13 @@ namespace HollowChoir.World
 
                 bool single = tile.width <= 1 && tile.height <= 1;
                 if (!(tile.on?.Length > 0)) problems.Add(key + ".on must not be empty");
-                foreach (string name in (tile.on ?? new string[0]).Except(SurfaceNames)) problems.Add(key + ".on: '" + name + "' must be one of " + string.Join(", ", SurfaceNames));
+                foreach (string name in (tile.on ?? new string[0]).Except(_grounds)) problems.Add(key + ".on: '" + name + "' must be one of " + string.Join(", ", _grounds));
                 foreach (string name in (tile.biomes ?? new string[0]).Except(biomes)) problems.Add(key + ".biomes: '" + name + "' does not exist");
                 if (tile.edges?.Length > 0 && (tile.edges.Length != 4 || tile.edges.Any(string.IsNullOrWhiteSpace))) problems.Add(key + ".edges must have 4 names: north, east, south, west");
                 if (tile.weight < 1 || tile.weight > 10000) problems.Add(key + ".weight must be 1 to 10000");
                 if (tile.width < 0 || tile.width > 8 || tile.height < 0 || tile.height > 8) problems.Add(key + ": width and height must be 1 to 8");
                 if (!single && tile.rotate) problems.Add(key + ": a tile larger than 1x1 cannot use rotate");
-                if (tile.solid && tile.on != null && (tile.on.Contains("route") || tile.on.Contains("arena"))) problems.Add(key + ": a solid tile cannot be on route or arena");
+                if (tile.solid && tile.on != null && tile.on.Intersect(_walkable).Any()) problems.Add(key + ": a solid tile cannot be on " + string.Join(" or ", _walkable));
                 if (tile.fallback && (!single || tile.rotate)) problems.Add(key + ": a fallback must be 1x1 without rotate");
             }
 
@@ -197,14 +219,14 @@ namespace HollowChoir.World
             return socket;
         }
 
-        Palette CreatePalette(int index, string surface, string biome, List<string> problems)
+        Palette CreatePalette(int index, string ground, string biome, List<string> problems)
         {
             ushort[] tiles = Enumerable.Range(0, _variants.Count)
-                .Where(i => _sources[i].on.Contains(surface) && (!(_sources[i].biomes?.Length > 0) || _sources[i].biomes.Contains(biome)))
+                .Where(i => _sources[i].on.Contains(ground) && (!(_sources[i].biomes?.Length > 0) || _sources[i].biomes.Contains(biome)))
                 .Select(i => (ushort)i).ToArray();
             ushort[] fallbacks = tiles.Where(i => _sources[i].fallback).ToArray();
 
-            string key = surface + " in " + biome;
+            string key = ground + " in " + biome;
             if (fallbacks.Length != 1) problems.Add(key + ": needs exactly 1 fallback tile but has " + fallbacks.Length);
             if (tiles.Length > MaxPaletteTiles) problems.Add(key + ": has " + tiles.Length + " tiles after rotation, the limit is " + MaxPaletteTiles);
             return new Palette

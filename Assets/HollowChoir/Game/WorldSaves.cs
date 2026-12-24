@@ -7,8 +7,8 @@ using UnityEngine;
 
 namespace HollowChoir.Game
 {
-    /// <summary>อ่านและเขียนไฟล์เซฟใต้ดิน หนึ่งไฟล์ต่อหนึ่ง seed ก่อนเขียนทับจะเก็บของเดิมเป็น .bak</summary>
-    public sealed class UndergroundSaves
+    /// <summary>อ่านและเขียนไฟล์เซฟ หนึ่งไฟล์ต่อหนึ่ง seed ก่อนเขียนทับจะเก็บของเดิมเป็น .bak</summary>
+    public sealed class WorldSaves
     {
         static readonly ModuleLog Log = GameLog.For("Save");
 
@@ -16,21 +16,29 @@ namespace HollowChoir.Game
 
         public static string DefaultDirectory => Path.Combine(Application.persistentDataPath, "Saves");
 
-        public UndergroundSaves(string directory)
+        public WorldSaves(string directory)
         {
             _directory = directory;
         }
 
         public string PathFor(long worldSeed)
         {
-            return Path.Combine(_directory, "underground_" + worldSeed.ToString(CultureInfo.InvariantCulture) + ".json");
+            return Path.Combine(_directory, "world_" + worldSeed.ToString(CultureInfo.InvariantCulture) + ".json");
+        }
+
+        /// <summary>ไฟล์ที่จะอ่าน เซฟจากก่อนมีแผนที่บนดินใช้ชื่ออื่น อ่านได้แต่ไม่เขียนทับ</summary>
+        public string SourceFor(long worldSeed)
+        {
+            string path = PathFor(worldSeed);
+            string old = Path.Combine(_directory, "underground_" + worldSeed.ToString(CultureInfo.InvariantCulture) + ".json");
+            return !File.Exists(path) && File.Exists(old) ? old : path;
         }
 
         /// <param name="save">null = ยังไม่เคยเซฟ</param>
         /// <returns>false = มีไฟล์แต่อ่านไม่ได้ ห้ามเล่นต่อ เพราะการเซฟครั้งถัดไปจะทับของผู้เล่น</returns>
-        public bool TryRead(long worldSeed, out UndergroundSave save)
+        public bool TryRead(long worldSeed, out WorldSave save)
         {
-            string path = PathFor(worldSeed);
+            string path = SourceFor(worldSeed);
             string json = null;
             save = null;
             try
@@ -43,7 +51,7 @@ namespace HollowChoir.Game
 
                 json = File.ReadAllText(path);
                 Log.Received("save file", new { path, characters = json.Length });
-                save = JsonUtility.FromJson<UndergroundSave>(json) ?? throw new FormatException("File is empty");
+                save = JsonUtility.FromJson<WorldSave>(json) ?? throw new FormatException("File is empty");
                 return true;
             }
             catch (Exception ex)
@@ -62,7 +70,7 @@ namespace HollowChoir.Game
         }
 
         /// <returns>false = เขียนไม่ได้ (log แล้ว) ไฟล์เดิมยังอยู่ครบ</returns>
-        public bool TryWrite(UndergroundSave save)
+        public bool TryWrite(WorldSave save)
         {
             string path = PathFor(save.worldSeed), temp = path + ".tmp";
             try

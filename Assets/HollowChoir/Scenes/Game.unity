@@ -222,7 +222,7 @@ GameObject:
   - component: {fileID: 201}
   - component: {fileID: 202}
   m_Layer: 0
-  m_Name: Underground
+  m_Name: Game
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -254,7 +254,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5f5565c71609cab93d565f7b421d3845, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: HollowChoir.Game::HollowChoir.Game.UndergroundGame
+  m_EditorClassIdentifier: HollowChoir.Game::HollowChoir.Game.HollowGame
   worldSeed: 20261223
   walkSpeed: 5
   cameraSize: 7

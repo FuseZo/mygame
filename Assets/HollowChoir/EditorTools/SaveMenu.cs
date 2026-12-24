@@ -10,8 +10,8 @@ namespace HollowChoir.EditorTools
         [MenuItem("Hollow Choir/Save/Open save folder")]
         static void OpenFolder()
         {
-            Directory.CreateDirectory(UndergroundSaves.DefaultDirectory);
-            EditorUtility.RevealInFinder(UndergroundSaves.DefaultDirectory);
+            Directory.CreateDirectory(WorldSaves.DefaultDirectory);
+            EditorUtility.RevealInFinder(WorldSaves.DefaultDirectory);
         }
     }
 }

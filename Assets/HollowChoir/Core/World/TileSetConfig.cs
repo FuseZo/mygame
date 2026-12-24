@@ -2,7 +2,7 @@ using System;
 
 namespace HollowChoir.World
 {
-    /// <summary>รูปแบบของไฟล์ underground_tiles.json: ไทล์ละเอียดและกฎการต่อกันที่ WFC ใช้</summary>
+    /// <summary>รูปแบบของไฟล์ underground_tiles.json และ surface_tiles.json: ไทล์ละเอียดและกฎการต่อกันที่ WFC ใช้</summary>
     [Serializable]
     public sealed class TileSetConfig
     {
@@ -18,7 +18,10 @@ namespace HollowChoir.World
         public sealed class Tile
         {
             public string id;
-            /// <summary>วางบนอะไรได้: bedrock, floor, rock, water, route, arena</summary>
+            /// <summary>
+            /// วางบนอะไรได้ ใต้ดิน: bedrock, floor, rock, water, route, arena
+            /// บนดิน: outside, grass, forest, water, path, field, building
+            /// </summary>
             public string[] on;
             /// <summary>ไบโอมที่ใช้ได้ ไม่ใส่ = ทุกไบโอม</summary>
             public string[] biomes;
@@ -30,7 +33,7 @@ namespace HollowChoir.World
             public bool rotate;
             /// <summary>ไทล์สำรอง ใช้เริ่มต้นและใช้เมื่อ WFC หาคำตอบไม่ได้ ต้องมีหนึ่งแบบต่อพื้นและไบโอม</summary>
             public bool fallback;
-            /// <summary>เดินผ่านไม่ได้ เช่น ซากรถถัง ใช้กับ route และ arena ไม่ได้ เพราะทางไปบอสต้องเดินได้เสมอ</summary>
+            /// <summary>เดินผ่านไม่ได้ เช่น ซากรถถัง ใช้กับ route, arena, path และ field ไม่ได้ เพราะตรงนั้นต้องเดินได้เสมอ</summary>
             public bool solid;
             /// <summary>ขนาดของวัตถุหลายช่อง เช่น ซากรถถัง 3x2 ไม่ใส่ = 1</summary>
             public int width;
