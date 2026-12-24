@@ -5,11 +5,11 @@ using System.Linq;
 namespace HollowChoir.World
 {
     /// <summary>
-    /// รูปแบบของไฟล์เซฟใต้ดิน เก็บเฉพาะสิ่งที่ผู้เล่นเปลี่ยน แผนที่ตั้งต้นสร้างใหม่จาก seed ได้
+    /// รูปแบบของไฟล์เซฟ เก็บเฉพาะสิ่งที่ผู้เล่นเปลี่ยน แผนที่ตั้งต้นสร้างใหม่จาก seed ได้
     /// สิ่งก่อสร้างอ้างด้วย id จึงสลับลำดับหรือเพิ่มใน digging.json ได้โดยเซฟเก่าไม่เสีย
     /// </summary>
     [Serializable]
-    public sealed class UndergroundSave
+    public sealed class WorldSave
     {
         [Serializable]
         public sealed class Item
@@ -29,19 +29,25 @@ namespace HollowChoir.World
             public int[] edits;
         }
 
-        public const int CurrentVersion = 1;
+        /// <summary>1 = ก่อนมีแผนที่บนดิน ยังอ่านได้ ผู้เล่นอยู่ใต้ดินและเริ่มที่วันแรก</summary>
+        public const int CurrentVersion = 2;
 
         public int version;
         public long worldSeed;
-        /// <summary>เปลี่ยนเมื่อไฟล์ที่ใช้สร้างแผนที่ถูกแก้</summary>
+        /// <summary>เปลี่ยนเมื่อไฟล์ที่ใช้สร้างแผนที่ใต้ดินถูกแก้</summary>
         public string mapVersion;
+        /// <summary>เวลาในเกม ดู WorldClock.TotalMinutes</summary>
+        public double minutes;
+        /// <summary>ตำแหน่งผู้เล่นเป็นของแผนที่บนดิน</summary>
+        public bool onSurface;
         public float playerX;
         public float playerY;
         public Item[] items = new Item[0];
         public string[] blocks = new string[0];
         public Chunk[] chunks = new Chunk[0];
+        public FarmSave farm = new FarmSave();
 
-        public static UndergroundSave Create(EditedUnderground ground, string mapVersion, Inventory items, float playerX, float playerY)
+        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY)
         {
             var chunks = new List<Chunk>();
             foreach (KeyValuePair<ChunkCoord, TileEdit[]> chunk in ground.Edits.Chunks.OrderBy(c => c.Key.Y).ThenBy(c => c.Key.X))
@@ -57,28 +63,32 @@ namespace HollowChoir.World
                 });
             }
 
-            return new UndergroundSave
+            return new WorldSave
             {
                 version = CurrentVersion,
                 worldSeed = ground.World.WorldSeed,
                 mapVersion = mapVersion,
+                minutes = clock.TotalMinutes,
+                onSurface = onSurface,
                 playerX = playerX,
                 playerY = playerY,
                 items = items.Items.Select(item => new Item { id = item.Key, count = item.Value }).ToArray(),
                 blocks = Array.ConvertAll(ground.Config.blocks, block => block.id),
-                chunks = chunks.ToArray()
+                chunks = chunks.ToArray(),
+                farm = farm.Save()
             };
         }
 
-        /// <summary>นำเซฟมาทับแผนที่ที่ยังไม่มีการแก้ ตรวจทั้งหมดก่อน ถ้าใช้ไม่ได้จะไม่เปลี่ยนอะไรเลย</summary>
+        /// <summary>นำเซฟมาทับโลกที่ยังไม่มีการแก้ ตรวจทั้งหมดก่อน ถ้าใช้ไม่ได้จะไม่เปลี่ยนอะไรเลย</summary>
         /// <exception cref="FormatException">เซฟเสีย หรือไม่ใช่ของโลกนี้</exception>
-        public void Restore(EditedUnderground ground, Inventory inventory)
+        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory)
         {
             int size = ground.World.Config.chunkSize;
-            Require(version == CurrentVersion, "version " + version + " is not supported, this game reads version " + CurrentVersion);
+            Require(version >= 1 && version <= CurrentVersion, "version " + version + " is not supported, this game reads versions 1 to " + CurrentVersion);
             Require(worldSeed == ground.World.WorldSeed, "it belongs to world seed " + worldSeed);
             Require(items != null && items.All(item => !string.IsNullOrEmpty(item?.id) && item.count > 0), "items are damaged");
             Require(blocks != null && chunks != null, "blocks or chunks are missing");
+            Require(minutes >= 0 && minutes < int.MaxValue, "the time is damaged");
 
             // ลำดับในเซฟ -> ลำดับใน digging.json ตอนนี้ (เริ่มที่ 1 เพราะ 0 คือไม่มี)
             int[] map = blocks.Select(id => Array.FindIndex(ground.Config.blocks, block => block.id == id) + 1).ToArray();
@@ -92,6 +102,11 @@ namespace HollowChoir.World
                     throw new FormatException("Cannot use this save: digging.json no longer has block '" + blocks[edit / 2 - 1] + "'");
             }
 
+            if (version == 1) farm = new FarmSave();
+            farm.Check(fields);
+
+            clock.Restore(minutes);
+            fields.Restore(farm, clock.Mornings);
             foreach (Chunk chunk in chunks)
                 for (int i = 0; i < chunk.tiles.Length; i++)
                     ground.Edits.Set(chunk.x * size + chunk.tiles[i] % size, chunk.y * size + chunk.tiles[i] / size,

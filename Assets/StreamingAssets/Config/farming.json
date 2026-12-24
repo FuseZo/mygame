@@ -1,0 +1,19 @@
+{
+    "dayMinutes": 14,
+    "hoe": "hoe",
+    "wateringCan": "watering_can",
+    "tillSeconds": 0.4,
+    "waterSeconds": 0.25,
+    "harvestSeconds": 0.25,
+    "wildRegrowDays": 4,
+    "wild": [
+        { "id": "wild_turnip", "seconds": 0.3, "item": "turnip_seed", "amount": 2 },
+        { "id": "wild_wheat", "seconds": 0.3, "item": "wheat_seed", "amount": 2 },
+        { "id": "wild_pumpkin", "seconds": 0.3, "item": "pumpkin_seed", "amount": 1 }
+    ],
+    "crops": [
+        { "id": "turnip", "seed": "turnip_seed", "days": 3, "amount": 1, "seeds": 2 },
+        { "id": "wheat", "seed": "wheat_seed", "days": 4, "amount": 3, "seeds": 1 },
+        { "id": "pumpkin", "seed": "pumpkin_seed", "days": 6, "amount": 1, "seeds": 2 }
+    ]
+}

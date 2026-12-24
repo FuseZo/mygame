@@ -79,7 +79,9 @@ namespace HollowChoir.Game
             }
         }
 
-        static bool TryRead<T>(string file, out T value) where T : class
+        /// <summary>อ่านไฟล์หนึ่งไฟล์ใน StreamingAssets/Config</summary>
+        /// <returns>false = อ่านไม่ได้ (log แล้ว)</returns>
+        internal static bool TryRead<T>(string file, out T value) where T : class
         {
             string path = Path.Combine(Application.streamingAssetsPath, "Config", file);
             string json = null;

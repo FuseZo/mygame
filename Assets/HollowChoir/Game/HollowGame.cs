@@ -1,0 +1,290 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using HollowChoir.Logging;
+using HollowChoir.World;
+using UnityEngine;
+
+namespace HollowChoir.Game
+{
+    /// <summary>
+    /// เกมทั้งเกมในฉากเดียว: เวลา กระเป๋า การคราฟต์ เซฟ และการสลับระหว่างหมู่บ้านกับใต้ดิน
+    /// ใส่บน GameObject หนึ่งตัวในฉากที่มี Main Camera
+    /// </summary>
+    public sealed class HollowGame : MonoBehaviour
+    {
+        const float AutosaveSeconds = 60f;
+        const float CameraRange = 2000f;
+
+        static readonly ModuleLog Log = GameLog.For("Game");
+        static readonly ModuleLog PlayerLog = GameLog.For("Player");
+
+        [SerializeField] long worldSeed = 20261223;
+        [SerializeField, Min(0.1f)] float walkSpeed = 5;
+        [Tooltip("ครึ่งหนึ่งของความสูงจอ หน่วยเป็นช่อง")]
+        [SerializeField, Range(3, 16)] float cameraSize = 7;
+        [Tooltip("ใต้ดินโหลดรอบตัวละครออกไปกี่ chunk")]
+        [SerializeField, Range(1, 6)] int loadRadius = 2;
+        [SerializeField] bool showInfo = true;
+
+        PlaySession _session;
+        SurfacePlay _surface;
+        UndergroundPlay _underground;
+        PlayMap _map;
+        EditedUnderground _ground;
+        Farm _farm;
+        WorldSaves _saves;
+        string _mapVersion;
+        float _nextSave;
+        Vector2Int _input;
+        bool _craftingOpen;
+
+        void Start()
+        {
+            GameLog.SetWorldSeed(worldSeed);
+            Log.Received("start game", new { worldSeed, walkSpeed, cameraSize, loadRadius });
+            enabled = TryStart();
+        }
+
+        bool TryStart()
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                Log.Error("The scene has no camera with the tag MainCamera", new { scene = gameObject.scene.path });
+                return false;
+            }
+
+            try
+            {
+                Input.GetKey(KeyCode.W);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log.Error("Keyboard input is off, set Project Settings > Player > Active Input Handling to Input Manager (Old)", null, ex);
+                return false;
+            }
+
+            if (!TryLoad("HollowChoirPlaceholder", out Shader blocks) || !TryLoad("HollowChoirSprite", out Shader sprites) || !TryLoad(PixelArt.AtlasName, out Texture2D atlas)) return false;
+
+            Stopwatch watch = Stopwatch.StartNew();
+            if (!UndergroundLoader.TryCreateGround(worldSeed, out _ground, out _mapVersion)) return false;
+            if (!UndergroundLoader.TryCreateCrafting(_ground.Config, out Crafting crafting)) return false;
+            if (!SurfaceLoader.TryCreateFarm(worldSeed, crafting.Config, out _farm)) return false;
+
+            var clock = new WorldClock(_farm.Config.dayMinutes);
+            var items = new Inventory();
+            _saves = new WorldSaves(WorldSaves.DefaultDirectory);
+            if (!TryRestore(clock, items, out WorldSave save)) return false;
+
+            camera.orthographic = true;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = CameraRange;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            var spriteMaterial = new Material(sprites) { mainTexture = atlas };
+            _session = new PlaySession(camera, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
+            _surface = new SurfacePlay(_session, _farm, spriteMaterial, transform);
+            _underground = new UndergroundPlay(_session, _ground, loadRadius, new Material(blocks), spriteMaterial, transform);
+            _underground.SetVisible(false);
+            _map = _surface;
+            if (save != null) MoveTo(save.onSurface ? (PlayMap)_surface : _underground, save.playerX, save.playerY);
+            else MoveTo(_surface, _farm.Map.Home.DoorX + 0.5f, _farm.Map.Home.DoorY + 0.5f);
+
+            _nextSave = Time.time + AutosaveSeconds;
+            Log.Info("Game ready", new { worldSeed, map = _map.Name, day = clock.Day, milliseconds = watch.ElapsedMilliseconds });
+            return true;
+        }
+
+        static bool TryLoad<T>(string name, out T asset) where T : UnityEngine.Object
+        {
+            asset = Resources.Load<T>(name);
+            if (asset != null) return true;
+            Log.Error("Cannot load a file from Resources", new { name, type = typeof(T).Name });
+            return false;
+        }
+
+        /// <param name="save">null = โลกใหม่</param>
+        bool TryRestore(WorldClock clock, Inventory items, out WorldSave save)
+        {
+            if (!_saves.TryRead(worldSeed, out save)) return false;
+            if (save == null) return true;
+
+            try
+            {
+                save.Restore(_ground, _farm, clock, items);
+            }
+            catch (FormatException ex)
+            {
+                WorldSaves.LogUnusable(_saves.SourceFor(worldSeed), new { save.version, save.worldSeed, chunks = save.chunks?.Length, items = save.items?.Length, soil = save.farm?.soil?.Length }, ex);
+                return false;
+            }
+
+            if (save.mapVersion != _mapVersion)
+            {
+                Log.Warn("The underground files changed after this save. Digging and building stay at the same tiles, but the map around them may differ",
+                    new { saved = save.mapVersion, now = _mapVersion });
+            }
+
+            return true;
+        }
+
+        void OnDestroy()
+        {
+            if (_map != null) Save(); // เซฟเฉพาะโลกที่โหลดครบแล้ว
+        }
+
+        void Save()
+        {
+            _nextSave = Time.time + AutosaveSeconds;
+            PlayerBody player = _session.Player;
+            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y));
+        }
+
+        void Update()
+        {
+            _session.Clock.Advance(Time.deltaTime);
+            PassMorning();
+
+            Vector2Int input = ReadMoveInput();
+            _session.Player.Walk(input, walkSpeed * Time.deltaTime, _map.IsBlocked);
+            _map.Update();
+            ReadKeys();
+            if (Time.time >= _nextSave) Save();
+        }
+
+        /// <summary>พืชโตแม้ผู้เล่นอยู่ใต้ดิน</summary>
+        void PassMorning()
+        {
+            if (!_farm.AdvanceTo(_session.Clock.Mornings)) return;
+            _surface.RefreshAll();
+            _session.Message = "Day " + _session.Clock.Day + " begins";
+        }
+
+        /// <summary>x = ขวาบนจอ, y = ขึ้นบนจอ</summary>
+        Vector2Int ReadMoveInput()
+        {
+            int Axis(KeyCode plus, KeyCode plusArrow, KeyCode minus, KeyCode minusArrow) =>
+                (Input.GetKey(plus) || Input.GetKey(plusArrow) ? 1 : 0) - (Input.GetKey(minus) || Input.GetKey(minusArrow) ? 1 : 0);
+
+            var input = new Vector2Int(
+                Axis(KeyCode.D, KeyCode.RightArrow, KeyCode.A, KeyCode.LeftArrow),
+                Axis(KeyCode.W, KeyCode.UpArrow, KeyCode.S, KeyCode.DownArrow));
+            if (input != _input)
+            {
+                _input = input;
+                PlayerLog.Received("move input", new { map = _map.Name, right = input.x, up = input.y, x = _session.Player.X, y = _session.Player.Y }, _map.PlayerChunk);
+            }
+
+            return input;
+        }
+
+        void ReadKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.E)) Use();
+            if (Input.GetKeyDown(KeyCode.C))
+            {
+                _craftingOpen = !_craftingOpen;
+                PlayerLog.Received("crafting list", new { open = _craftingOpen }, _map.PlayerChunk);
+            }
+
+            // ตัวเลขใช้เลือกสิ่งก่อสร้างหรือเมล็ด หรือทำของถ้าเปิดรายการสูตรอยู่
+            int count = _craftingOpen ? _session.Crafting.Config.recipes.Length : _map.ChoiceCount;
+            for (int i = 0; i < count && i < 9; i++)
+            {
+                if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
+                if (_craftingOpen) Craft(i);
+                else _map.Choose(i);
+            }
+        }
+
+        void Use()
+        {
+            UseKind use = _map.UseHere;
+            PlayerLog.Received("use input", new { map = _map.Name, use, x = _session.Player.X, y = _session.Player.Y }, _map.PlayerChunk);
+            switch (use)
+            {
+                case UseKind.GoDown:
+                    MoveTo(_underground, UndergroundPlay.StartPosition, UndergroundPlay.StartPosition);
+                    break;
+                case UseKind.GoUp:
+                    // ลานหน้าทางลงเป็นทางเดินเสมอ
+                    SurfaceBuilding wayDown = _farm.Map.WayDown;
+                    MoveTo(_surface, wayDown.X - 0.5f, wayDown.Y - 0.5f);
+                    break;
+                case UseKind.Sleep:
+                    _session.Clock.SkipToMorning();
+                    PassMorning();
+                    Save();
+                    break;
+            }
+        }
+
+        void MoveTo(PlayMap map, float x, float y)
+        {
+            _map.SetVisible(false);
+            _map = map;
+            _session.Player.X = x;
+            _session.Player.Y = y;
+            _session.Message = "";
+            map.SetVisible(true);
+            map.Enter();
+            Log.Info("Player is on a map", new { map = map.Name, x = _session.Player.X, y = _session.Player.Y, day = _session.Clock.Day });
+        }
+
+        void Craft(int recipe)
+        {
+            string item = _session.Crafting.Config.recipes[recipe].item;
+            PlayerLog.Received("craft input", new { item }, _map.PlayerChunk);
+            _session.Message = _session.Crafting.TryCraft(recipe, _map.IsNear, _session.Items, _map.PlayerChunk, out string problem) ? "Made " + item : "Cannot make " + item + ": " + problem;
+        }
+
+        void OnGUI()
+        {
+            if (_craftingOpen) DrawRecipes();
+            if (showInfo) DrawInfo();
+        }
+
+        void DrawRecipes()
+        {
+            string Line(CraftingConfig.Recipe recipe, int i)
+            {
+                int have = _session.Items.Count(recipe.item);
+                return (i + 1) + " " + recipe.item + (have > 0 ? " (have " + have + ")" : "") + ":  "
+                    + string.Join("   ", recipe.needs.Select(need => need.item + " " + _session.Items.Count(need.item) + "/" + need.amount))
+                    + (string.IsNullOrEmpty(recipe.station) ? "" : "   near a " + recipe.station);
+            }
+
+            string text = "Press a number to make     C: close     " + _session.Message
+                + "\n" + string.Join("\n", _session.Crafting.Config.recipes.Select(Line));
+            float height = TextHeight(text, 520);
+            DrawBox(text, (Screen.width - 520) / 2, Screen.height - height - 16, 520, height);
+        }
+
+        void DrawInfo()
+        {
+            WorldClock clock = _session.Clock;
+            string items = string.Join("   ", _session.Items.Items.Select(item => item.Key + " " + item.Value));
+            string use = _map.UseHere == UseKind.GoDown ? "E: go underground" : _map.UseHere == UseKind.GoUp ? "E: climb to the village" : _map.UseHere == UseKind.Sleep ? "E: sleep until morning" : "";
+            string text = "Day " + clock.Day + "  " + clock.Hour.ToString("00") + ":" + clock.Minute.ToString("00") + "  " + _map.Name + "     " + use
+                + "\n" + _map.Help + "     C: craft"
+                + "\nItems: " + (items == "" ? "-" : items)
+                + "\n" + _map.Choices
+                + "\n" + _session.Message
+                + "\n\n" + _map.Details
+                + "\nSeed " + worldSeed;
+            DrawBox(text, 8, 8, 480, TextHeight(text, 480));
+        }
+
+        /// <summary>บรรทัดยาวถูกตัดขึ้นบรรทัดใหม่ จึงต้องวัดความสูงจริงทุกครั้ง</summary>
+        static float TextHeight(string text, float width)
+        {
+            return GUI.skin.label.CalcHeight(new GUIContent(text), width - 16) + 8;
+        }
+
+        static void DrawBox(string text, float x, float y, float width, float height)
+        {
+            GUI.Box(new Rect(x, y, width, height), GUIContent.none);
+            GUI.Label(new Rect(x + 8, y + 4, width - 16, height - 8), text);
+        }
+    }
+}

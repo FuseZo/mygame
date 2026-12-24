@@ -38,6 +38,8 @@ namespace HollowChoir.Tests
         string _directory;
         EditedUnderground _ground;
         Inventory _items;
+        Farm _farm;
+        WorldClock _clock;
 
         [SetUp]
         public void SetUp()
@@ -48,6 +50,8 @@ namespace HollowChoir.Tests
             _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hollow-choir-saves-" + Guid.NewGuid().ToString("N"));
             _ground = Ground();
             _items = new Inventory();
+            _farm = SurfaceTests.NewFarm();
+            _clock = new WorldClock(10);
         }
 
         [TearDown]
@@ -312,15 +316,15 @@ namespace HollowChoir.Tests
         public void SaveAndLoad_GiveTheSameWorld_EvenIfBlocksAreReordered()
         {
             PlayALittle();
-            var saves = new UndergroundSaves(_directory);
-            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "abc", _items, -12.25f, 3.5f)), Is.True);
+            var saves = new WorldSaves(_directory);
+            Assert.That(saves.TryWrite(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, -12.25f, 3.5f)), Is.True);
 
             DiggingConfig reordered = Config();
             Array.Reverse(reordered.blocks);
             EditedUnderground loaded = Ground(reordered);
             var items = new Inventory();
-            Assert.That(saves.TryRead(Seed, out UndergroundSave save), Is.True);
-            save.Restore(loaded, items);
+            Assert.That(saves.TryRead(Seed, out WorldSave save), Is.True);
+            save.Restore(loaded, SurfaceTests.NewFarm(), new WorldClock(10), items);
 
             Assert.That((save.playerX, save.playerY, save.mapVersion), Is.EqualTo((-12.25f, 3.5f, "abc")));
             Assert.That(items.Items, Is.EqualTo(_items.Items));
@@ -340,21 +344,21 @@ namespace HollowChoir.Tests
         public void DamagedSave_IsRejected_WithoutChangingAnything()
         {
             PlayALittle();
-            string good = JsonUtility.ToJson(UndergroundSave.Create(_ground, "abc", _items, 0, 0));
+            string good = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0));
 
-            string Problem(Action<UndergroundSave> damage)
+            string Problem(Action<WorldSave> damage)
             {
-                var save = JsonUtility.FromJson<UndergroundSave>(good);
+                var save = JsonUtility.FromJson<WorldSave>(good);
                 damage(save);
                 EditedUnderground fresh = Ground();
                 var items = new Inventory();
-                string message = Assert.Throws<FormatException>(() => save.Restore(fresh, items)).Message;
+                string message = Assert.Throws<FormatException>(() => save.Restore(fresh, SurfaceTests.NewFarm(), new WorldClock(10), items)).Message;
                 Assert.That(fresh.Edits.Version, Is.Zero);
                 Assert.That(items.Items.Count, Is.Zero);
                 return message;
             }
 
-            Assert.That(Problem(s => s.version = 2), Does.Contain("version 2 is not supported"));
+            Assert.That(Problem(s => s.version = 3), Does.Contain("version 3 is not supported"));
             Assert.That(Problem(s => s.worldSeed = 5), Does.Contain("belongs to world seed 5"));
             Assert.That(Problem(s => s.items[0].count = -1), Does.Contain("items are damaged"));
             Assert.That(Problem(s => s.chunks.Last().tiles[0] = 1024), Does.Contain("is damaged"));
@@ -367,14 +371,14 @@ namespace HollowChoir.Tests
         [Test]
         public void SaveFile_KeepsABackup_AndABrokenFileIsNeverOverwritten()
         {
-            var saves = new UndergroundSaves(_directory);
+            var saves = new WorldSaves(_directory);
             string path = saves.PathFor(Seed);
-            Assert.That(saves.TryRead(Seed, out UndergroundSave save), Is.True);
+            Assert.That(saves.TryRead(Seed, out WorldSave save), Is.True);
             Assert.That(save, Is.Null);
 
-            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "first", _items, 1, 1)), Is.True);
-            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "second", _items, 2, 2)), Is.True);
-            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "third", _items, 3, 3)), Is.True);
+            Assert.That(saves.TryWrite(WorldSave.Create(_ground, "first", _farm, _clock, _items, false, 1, 1)), Is.True);
+            Assert.That(saves.TryWrite(WorldSave.Create(_ground, "second", _farm, _clock, _items, false, 2, 2)), Is.True);
+            Assert.That(saves.TryWrite(WorldSave.Create(_ground, "third", _farm, _clock, _items, false, 3, 3)), Is.True);
             Assert.That(File.ReadAllText(path), Does.Contain("third"));
             Assert.That(File.ReadAllText(path + ".bak"), Does.Contain("second"));
             Assert.That(File.Exists(path + ".tmp"), Is.False);
@@ -398,7 +402,7 @@ namespace HollowChoir.Tests
             File.WriteAllText(_directory, "a file where the folder should be");
             try
             {
-                Assert.That(new UndergroundSaves(_directory).TryWrite(UndergroundSave.Create(_ground, "abc", _items, 0, 0)), Is.False);
+                Assert.That(new WorldSaves(_directory).TryWrite(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0)), Is.False);
                 Assert.That(LogFormatter.Format(_log.Entries.Single(e => e.Level == LogLevel.Error)), Does.Contain("Cannot write the save file"));
             }
             finally

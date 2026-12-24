@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HollowChoir.Game
 {
     /// <summary>
-    /// สร้างรูปทรงชั่วคราวของ chunk ตัวละคร และกรอบเป้าหมาย ช่อง (x, y) อยู่ที่ตำแหน่ง x, z ในฉาก และหนึ่งช่องกว้าง 1 หน่วย
+    /// สร้างรูปทรงชั่วคราวของ chunk ใต้ดินและกรอบเป้าหมาย ช่อง (x, y) อยู่ที่ตำแหน่ง x, z ในฉาก และหนึ่งช่องกว้าง 1 หน่วย
     /// กล้องมองจากมุม -x, -z เสมอ จึงสร้างผนังแค่สองด้านที่กล้องเห็น ถ้าวันหนึ่งหมุนกล้องได้ต้องเพิ่มอีกสองด้าน
     /// </summary>
     public static class PlaceholderMeshes
@@ -74,16 +74,6 @@ namespace HollowChoir.Game
                 }
             }
 
-            return mesh;
-        }
-
-        /// <summary>กล่องคนแทนตัวละคร จุดอ้างอิงอยู่ที่เท้า หันหน้าไปทาง +z</summary>
-        public static MeshData Player()
-        {
-            var mesh = new MeshData();
-            Box(mesh, -0.24f, 0, -0.16f, 0.24f, 0.62f, 0.16f, new Color32(120, 176, 232, 255));
-            Box(mesh, -0.16f, 0.62f, -0.15f, 0.16f, 0.94f, 0.15f, new Color32(232, 190, 150, 255));
-            Box(mesh, -0.1f, 0.7f, 0.15f, 0.1f, 0.8f, 0.21f, new Color32(40, 30, 30, 255));
             return mesh;
         }
 
@@ -158,16 +148,6 @@ namespace HollowChoir.Game
                     default: mesh.Flat(x, middleY - LineHalfWidth, middleX + LineHalfWidth, middleY + LineHalfWidth, height, color); break;
                 }
             }
-        }
-
-        static void Box(MeshData mesh, float x0, float y0, float z0, float x1, float y1, float z1, Color32 color)
-        {
-            Color32 left = Shade(color, 0.8f, Solid), right = Shade(color, 0.65f, Solid);
-            mesh.Flat(x0, z0, x1, z1, y1, Shade(color, 1f, Solid));
-            mesh.SideX(x0, z0, z1, y0, y1, left);
-            mesh.SideZ(z0, x0, x1, y0, y1, right);
-            mesh.Quad(new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x1, y1, z1), new Vector3(x1, y0, z1), left);
-            mesh.Quad(new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), new Vector3(x0, y0, z1), right);
         }
 
         static Color32 Shade(Color32 color, float light, byte alpha)

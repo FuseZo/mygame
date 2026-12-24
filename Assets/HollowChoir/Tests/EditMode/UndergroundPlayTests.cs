@@ -358,14 +358,14 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void UndergroundScene_HasACameraAndTheGame()
+        public void GameScene_HasACameraAndTheGame()
         {
-            Scene scene = EditorSceneManager.OpenPreviewScene("Assets/HollowChoir/Scenes/Underground.unity");
+            Scene scene = EditorSceneManager.OpenPreviewScene("Assets/HollowChoir/Scenes/Game.unity");
             try
             {
                 GameObject[] roots = scene.GetRootGameObjects();
                 Assert.That(roots.Count(r => r.CompareTag("MainCamera") && r.GetComponent<Camera>() != null), Is.EqualTo(1));
-                Assert.That(roots.Count(r => r.GetComponent<UndergroundGame>() != null), Is.EqualTo(1));
+                Assert.That(roots.Count(r => r.GetComponent<HollowGame>() != null), Is.EqualTo(1));
             }
             finally
             {
@@ -374,17 +374,20 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void PlaceholderShader_Compiles()
+        public void Shaders_Compile()
         {
-            var shader = Resources.Load<Shader>("HollowChoirPlaceholder");
-            Assert.That(shader != null, Is.True);
-            var material = new Material(shader);
-            ShaderUtil.CompilePass(material, 0, true); // ปกติ Unity คอมไพล์ตอนวาดครั้งแรก ข้อผิดพลาดจึงอาจยังไม่โผล่
-            UnityEngine.Object.DestroyImmediate(material);
-            Assert.That(ShaderUtil.GetShaderMessages(shader)
-                .Where(m => m.severity == ShaderCompilerMessageSeverity.Error)
-                .Select(m => m.file + ":" + m.line + " " + m.message), Is.Empty);
-            Assert.That(shader.isSupported, Is.True);
+            foreach (string name in new[] { "HollowChoirPlaceholder", "HollowChoirSprite" })
+            {
+                var shader = Resources.Load<Shader>(name);
+                Assert.That(shader != null, Is.True, name);
+                var material = new Material(shader);
+                ShaderUtil.CompilePass(material, 0, true); // ปกติ Unity คอมไพล์ตอนวาดครั้งแรก ข้อผิดพลาดจึงอาจยังไม่โผล่
+                UnityEngine.Object.DestroyImmediate(material);
+                Assert.That(ShaderUtil.GetShaderMessages(shader)
+                    .Where(m => m.severity == ShaderCompilerMessageSeverity.Error)
+                    .Select(m => m.file + ":" + m.line + " " + m.message), Is.Empty);
+                Assert.That(shader.isSupported, Is.True, name);
+            }
         }
     }
 }

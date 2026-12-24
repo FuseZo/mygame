@@ -34,7 +34,13 @@ namespace HollowChoir.World
         /// <summary>ระยะจากจุดถึงขอบที่ใกล้ที่สุดของช่อง 0 = อยู่ในช่อง</summary>
         public static float DistanceToTile(float x, float y, int tileX, int tileY)
         {
-            float dx = Math.Max(0, Math.Max(tileX - x, x - tileX - 1)), dy = Math.Max(0, Math.Max(tileY - y, y - tileY - 1));
+            return DistanceToArea(x, y, tileX, tileY, 1, 1);
+        }
+
+        /// <summary>ระยะจากจุดถึงขอบที่ใกล้ที่สุดของพื้นที่สี่เหลี่ยม 0 = อยู่ในพื้นที่</summary>
+        public static float DistanceToArea(float x, float y, int areaX, int areaY, int width, int height)
+        {
+            float dx = Math.Max(0, Math.Max(areaX - x, x - areaX - width)), dy = Math.Max(0, Math.Max(areaY - y, y - areaY - height));
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 

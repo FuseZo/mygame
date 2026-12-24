@@ -1,0 +1,12 @@
+{
+    "size": 96,
+    "border": 5,
+    "borderWobble": 4,
+    "forestNoise": { "scale": 18, "octaves": 3 },
+    "waterNoise": { "scale": 22, "octaves": 2 },
+    "forest": 0.35,
+    "water": 0.09,
+    "village": { "radius": 18, "houses": 6, "gap": 2 },
+    "field": { "width": 14, "height": 9 },
+    "path": { "grassCost": 2, "forestCost": 5, "waterCost": 14 }
+}

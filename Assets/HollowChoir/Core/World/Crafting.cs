@@ -59,7 +59,7 @@ namespace HollowChoir.World
         string ProblemWith(CraftingConfig.Recipe recipe, Func<string, bool> isNear, Inventory items)
         {
             // เครื่องมือชิ้นที่สองไม่มีประโยชน์ และแร่ที่เสียไปเอาคืนไม่ได้
-            if (items.Count(recipe.item) > 0 && Config.tools.Any(tool => tool.id == recipe.item)) return "you already have one";
+            if (items.Count(recipe.item) > 0 && (recipe.unique || Config.tools.Any(tool => tool.id == recipe.item))) return "you already have one";
             if (!string.IsNullOrEmpty(recipe.station) && !isNear(recipe.station)) return "stand near a " + recipe.station;
 
             string[] missing = recipe.needs.Where(need => items.Count(need.item) < need.amount).Select(need => need.amount - items.Count(need.item) + " more " + need.item).ToArray();

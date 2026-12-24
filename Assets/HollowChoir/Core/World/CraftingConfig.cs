@@ -34,6 +34,8 @@ namespace HollowChoir.World
             public int amount;
             /// <summary>id ของสิ่งก่อสร้างที่ต้องอยู่ใกล้ ว่าง = ทำที่ไหนก็ได้</summary>
             public string station;
+            /// <summary>มีได้ชิ้นเดียว ที่ขุดใน tools เป็นแบบนี้อยู่แล้วโดยไม่ต้องใส่</summary>
+            public bool unique;
             public Ingredient[] needs = new Ingredient[0];
         }
 
