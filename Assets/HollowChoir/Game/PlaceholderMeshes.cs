@@ -21,6 +21,8 @@ namespace HollowChoir.Game
         static readonly Color32 Object = new Color32(214, 178, 72, 255);
         static readonly Color32 Arena = new Color32(178, 48, 54, 255);
         static readonly Color32 Route = new Color32(255, 244, 190, 255);
+        static readonly Color32 Wall = new Color32(168, 172, 184, 255);
+        static readonly Color32 Path = new Color32(120, 116, 112, 255);
 
         // แนวที่ต่อกันข้ามช่อง ตามชื่อขอบใน underground_tiles.json
         static readonly Dictionary<string, Color32> Lines = new Dictionary<string, Color32>
@@ -32,28 +34,26 @@ namespace HollowChoir.Game
         };
 
         /// <summary>ไม่แตะ object ของ Unity จึงเรียกจาก thread อื่นได้ จุดอ้างอิงคือมุมล่างซ้ายของ chunk</summary>
-        public static MeshData Chunk(UndergroundWorld world, UndergroundChunk chunk)
+        /// <param name="tiles">ผลของ EditedUnderground.Apply</param>
+        public static MeshData Chunk(EditedUnderground ground, ChunkCoord coord, GroundTile[] tiles)
         {
             var mesh = new MeshData();
-            int size = world.Config.chunkSize, originX = chunk.Coord.X * size, originY = chunk.Coord.Y * size;
+            int size = ground.World.Config.chunkSize, originX = coord.X * size, originY = coord.Y * size;
 
             // ช่องที่อยู่นอก chunk รู้แค่ภาพใหญ่ ถ้าตรงนั้นเป็นวัตถุ จะมีผนังเกินมาหนึ่งแผ่นซ่อนอยู่ข้างในวัตถุ มองไม่เห็น
             float HeightAt(int x, int y)
             {
-                if (x < 0 || y < 0) return PlaceholderLook.HeightOf(world.MacroAt(originX + x, originY + y), false);
-                int i = y * size + x;
-                return PlaceholderLook.HeightOf(chunk.Macro[i], world.Tiles[chunk.Tiles[i]].Solid);
+                return PlaceholderLook.HeightOf(x < 0 || y < 0 ? ground.SurfaceAt(originX + x, originY + y) : tiles[y * size + x]);
             }
 
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    MacroTile macro = chunk.Macro[y * size + x];
-                    TileVariant tile = world.Tiles[chunk.Tiles[y * size + x]];
+                    GroundTile here = tiles[y * size + x];
                     float height = HeightAt(x, y);
                     byte fade = height > 0 ? CanFade : Solid;
-                    Color32 top = Shade(TopColor(macro, tile), ((originX + x + originY + y) & 1) == 0 ? 1f : 0.94f, fade);
+                    Color32 top = Shade(TopColor(here), ((originX + x + originY + y) & 1) == 0 ? 1f : 0.94f, fade);
                     Color32 left = Shade(top, 0.72f, fade), right = Shade(top, 0.52f, fade);
 
                     mesh.Flat(x, y, x + 1, y + 1, height, top);
@@ -62,8 +62,9 @@ namespace HollowChoir.Game
                     if (behindZ < height) mesh.SideZ(y, x, x + 1, behindZ, height, right);
                     if (height > 0) mesh.Flat(x, y, x + 1, y + 1, 0, Shade(top, 0.35f, Solid)); // พื้นใต้กำแพง เห็นตอนกำแพงโปร่ง
 
-                    if (macro.Ore != MacroTile.None) AddOre(mesh, x, y, height, behindX < height, behindZ < height, PlaceholderLook.OreColor(macro.Ore));
-                    AddDetails(mesh, x, y, height + DetailLift, tile, fade);
+                    if (here.Block != null) continue;
+                    if (here.Macro.Ore != MacroTile.None) AddOre(mesh, x, y, height, behindX < height, behindZ < height, PlaceholderLook.OreColor(here.Macro.Ore));
+                    AddDetails(mesh, x, y, height + DetailLift, here.Tile, fade);
                 }
             }
 
@@ -81,11 +82,12 @@ namespace HollowChoir.Game
         }
 
         /// <summary>กรอบของช่องเป้าหมาย จุดอ้างอิงคือมุมล่างซ้ายของช่องที่ผิวด้านบน</summary>
-        public static MeshData TargetOutline()
+        /// <param name="inReach">false = สีหม่น อยู่ไกลเกินเอื้อม</param>
+        public static MeshData TargetOutline(bool inReach)
         {
             const float width = 0.08f;
             var mesh = new MeshData();
-            var color = new Color32(255, 255, 255, Solid);
+            Color32 color = inReach ? new Color32(255, 255, 255, Solid) : new Color32(120, 120, 128, Solid);
             mesh.Flat(0, 0, 1, width, 0.02f, color);
             mesh.Flat(0, 1 - width, 1, 1, 0.02f, color);
             mesh.Flat(0, width, width, 1 - width, 0.02f, color);
@@ -93,8 +95,19 @@ namespace HollowChoir.Game
             return mesh;
         }
 
-        static Color32 TopColor(MacroTile macro, TileVariant tile)
+        /// <summary>แผ่นสีเข้มที่ขยายจากกลางช่องตามความคืบหน้าของการขุด จุดอ้างอิงอยู่กลางช่อง</summary>
+        public static MeshData DigProgress()
         {
+            var mesh = new MeshData();
+            mesh.Flat(-0.42f, -0.42f, 0.42f, 0.42f, 0.03f, new Color32(24, 20, 26, Solid));
+            return mesh;
+        }
+
+        static Color32 TopColor(GroundTile ground)
+        {
+            MacroTile macro = ground.Macro;
+            TileVariant tile = ground.Tile;
+            if (ground.Block != null) return ground.Block.solid ? Wall : Path;
             if (macro.Terrain == TerrainKind.Bedrock) return Bedrock;
             if (macro.Terrain == TerrainKind.Water) return tile.Id == "water_deep" ? DeepWater : ShallowWater;
 

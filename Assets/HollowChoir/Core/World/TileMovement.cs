@@ -22,6 +22,22 @@ namespace HollowChoir.World
             }
         }
 
+        /// <summary>ตัวละครที่ตำแหน่งนี้ทับช่องที่ isBlocked หรือไม่</summary>
+        public static bool Overlaps(float x, float y, float halfSize, Func<int, int, bool> isBlocked)
+        {
+            for (int tileY = Floor(y - halfSize); tileY <= Floor(y + halfSize); tileY++)
+                for (int tileX = Floor(x - halfSize); tileX <= Floor(x + halfSize); tileX++)
+                    if (isBlocked(tileX, tileY)) return true;
+            return false;
+        }
+
+        /// <summary>ระยะจากจุดถึงขอบที่ใกล้ที่สุดของช่อง 0 = อยู่ในช่อง</summary>
+        public static float DistanceToTile(float x, float y, int tileX, int tileY)
+        {
+            float dx = Math.Max(0, Math.Max(tileX - x, x - tileX - 1)), dy = Math.Max(0, Math.Max(tileY - y, y - tileY - 1));
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
         static float MoveAxis(float position, float move, float side, float halfSize, Func<int, int, bool> isBlocked, bool vertical)
         {
             if (move == 0) return position;

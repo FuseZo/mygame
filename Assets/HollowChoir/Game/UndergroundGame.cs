@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using HollowChoir.Logging;
 using HollowChoir.World;
 using UnityEngine;
@@ -7,7 +9,7 @@ using UnityEngine;
 namespace HollowChoir.Game
 {
     /// <summary>
-    /// เล่นแผนที่ใต้ดิน: โหลด chunk รอบตัวละคร เดินด้วย WASD หรือลูกศร กล้อง isometric และกรอบช่องที่เมาส์ชี้
+    /// เล่นแผนที่ใต้ดิน: เดิน ขุด สร้าง และเซฟอัตโนมัติ
     /// ใส่บน GameObject หนึ่งตัวในฉากที่มี Main Camera
     /// </summary>
     public sealed class UndergroundGame : MonoBehaviour
@@ -19,8 +21,9 @@ namespace HollowChoir.Game
         const float PlayerHalfSize = 0.3f;
         const float PlayerCenterHeight = 0.5f;
         const float SeeThroughRadius = 1.5f;
-        const int MaxPendingChunks = 4;
-        const int MaxChunksPerFrame = 1;
+        const float AutosaveSeconds = 60f;
+        /// <summary>กลางช่อง (0, 0) ทางไปบอสทุกเส้นเริ่มที่นี่ และห้ามสร้างกำแพงทับ จึงยืนได้เสมอ</summary>
+        const float StartPosition = 0.5f;
 
         static readonly ModuleLog Log = GameLog.For("Underground");
         static readonly ModuleLog PlayerLog = GameLog.For("Player");
@@ -34,23 +37,29 @@ namespace HollowChoir.Game
         [SerializeField, Range(1, 6)] int loadRadius = 2;
         [SerializeField] bool showInfo = true;
 
-        UndergroundWorld _world;
-        ChunkStreamer<LoadedChunk> _chunks;
+        readonly Inventory _items = new Inventory();
+        EditedUnderground _ground;
+        UndergroundView _view;
+        UndergroundSaves _saves;
+        string _mapVersion;
+        float _nextSave;
+
         Camera _camera;
-        Material _material;
         Transform _player;
-        Transform _outline;
-        float _x = 0.5f, _y = 0.5f; // ทางไปบอสทุกเส้นเริ่มที่ช่อง (0, 0) ช่องนี้จึงเดินได้เสมอ
+        MeshFilter _outline;
+        Mesh _outlineNear;
+        Mesh _outlineFar;
+        Transform _progress;
+
+        float _x = StartPosition, _y = StartPosition;
+        bool _positionChecked;
         Vector2Int _input;
         Vector2Int? _target;
-
-        sealed class LoadedChunk
-        {
-            public UndergroundChunk Data;
-            public MeshData MeshData;
-            public Mesh Mesh;
-            public GameObject View;
-        }
+        bool _targetInReach;
+        Vector2Int? _digging;
+        float _digSeconds;
+        int _block;
+        string _message = "";
 
         void Start()
         {
@@ -86,27 +95,86 @@ namespace HollowChoir.Game
             }
 
             Stopwatch watch = Stopwatch.StartNew();
-            if (!UndergroundLoader.TryCreateWorld(worldSeed, out _world)) return false;
+            if (!UndergroundLoader.TryCreateGround(worldSeed, out EditedUnderground ground, out _mapVersion)) return false;
+            _saves = new UndergroundSaves(UndergroundSaves.DefaultDirectory);
+            if (!TryRestore(ground)) return false;
 
-            _material = new Material(shader);
-            _chunks = new ChunkStreamer<LoadedChunk>(loadRadius, MaxPendingChunks, _world.Contains, BuildChunk);
-            _player = CreateView("Player", PlaceholderMeshes.Player().ToMesh("Player")).transform;
-            _outline = CreateView("Target outline", PlaceholderMeshes.TargetOutline().ToMesh("Target outline")).transform;
+            var material = new Material(shader);
+            _view = new UndergroundView(ground, loadRadius, material, transform);
+            _player = UndergroundView.CreateObject("Player", PlaceholderMeshes.Player().ToMesh("Player"), material, transform).transform;
+            _outlineNear = PlaceholderMeshes.TargetOutline(true).ToMesh("Target in reach");
+            _outlineFar = PlaceholderMeshes.TargetOutline(false).ToMesh("Target too far");
+            _outline = UndergroundView.CreateObject("Target outline", _outlineNear, material, transform);
+            _progress = UndergroundView.CreateObject("Dig progress", PlaceholderMeshes.DigProgress().ToMesh("Dig progress"), material, transform).transform;
             _camera.orthographic = true;
             _camera.nearClipPlane = 0.1f;
             _camera.farClipPlane = CameraDistance * 2;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color32(12, 11, 16, 255);
+            _nextSave = Time.time + AutosaveSeconds;
+            _ground = ground; // ตั้งเป็นอย่างสุดท้าย: OnDestroy เซฟเฉพาะโลกที่โหลดครบแล้ว
             Log.Info("Underground ready", new { worldSeed, milliseconds = watch.ElapsedMilliseconds });
             return true;
         }
 
+        bool TryRestore(EditedUnderground ground)
+        {
+            if (!_saves.TryRead(worldSeed, out UndergroundSave save)) return false;
+            if (save == null) return true;
+
+            try
+            {
+                save.Restore(ground, _items);
+            }
+            catch (FormatException ex)
+            {
+                UndergroundSaves.LogUnusable(_saves.PathFor(worldSeed), new { save.version, save.worldSeed, chunks = save.chunks?.Length, items = save.items?.Length }, ex);
+                return false;
+            }
+
+            if (save.mapVersion != _mapVersion)
+            {
+                Log.Warn("The map files changed after this save. Digging and building stay at the same tiles, but the map around them may differ",
+                    new { saved = save.mapVersion, now = _mapVersion });
+            }
+
+            _x = save.playerX;
+            _y = save.playerY;
+            return true;
+        }
+
+        void OnDestroy()
+        {
+            if (_ground != null) Save();
+        }
+
+        void Save()
+        {
+            _nextSave = Time.time + AutosaveSeconds;
+            _saves.TryWrite(UndergroundSave.Create(_ground, _mapVersion, _items, _x, _y));
+        }
+
         void Update()
         {
+            if (!_positionChecked) CheckPosition();
             Walk(ReadMoveInput());
-            _chunks.Update(PlayerChunk(), MaxChunksPerFrame, ShowChunk, HideChunk);
+            _view.Update(PlayerChunk());
             PlaceCamera();
             FindTarget();
+            Dig();
+            Build();
+            if (Time.time >= _nextSave) Save();
+        }
+
+        /// <summary>ตำแหน่งในเซฟอาจกลายเป็นกำแพง ถ้าไฟล์แผนที่ถูกแก้หลังเซฟ</summary>
+        void CheckPosition()
+        {
+            if (!_view.TryGetTile(Mathf.FloorToInt(_x), Mathf.FloorToInt(_y), out GroundTile tile)) return;
+
+            _positionChecked = true;
+            if (tile.Walkable) return;
+            Log.Warn("The saved position is inside a wall, moving to the start", new { x = _x, y = _y }, null, PlayerChunk());
+            _x = _y = StartPosition;
         }
 
         /// <summary>x = ขวาบนจอ, y = ขึ้นบนจอ</summary>
@@ -158,93 +226,136 @@ namespace HollowChoir.Game
                 Vector3 slope = ray.direction / -ray.direction.y;
                 Vector3 start = ray.origin + slope * (ray.origin.y - PlaceholderLook.RockHeight);
                 (int x, int y) = TilePicker.Pick(start.x, start.z, slope.x, slope.z, PlaceholderLook.RockHeight, HeightAt);
-                if (TryGetTile(x, y, out _, out _)) _target = new Vector2Int(x, y);
+                if (_view.TryGetTile(x, y, out _)) _target = new Vector2Int(x, y);
             }
 
             _outline.gameObject.SetActive(_target.HasValue);
-            if (_target is Vector2Int tile) _outline.position = new Vector3(tile.x, HeightAt(tile.x, tile.y), tile.y);
+            if (!(_target is Vector2Int tile)) return;
+
+            _targetInReach = TileMovement.DistanceToTile(_x, _y, tile.x, tile.y) <= _ground.Config.reach;
+            _outline.sharedMesh = _targetInReach ? _outlineNear : _outlineFar;
+            _outline.transform.position = new Vector3(tile.x, HeightAt(tile.x, tile.y), tile.y);
+        }
+
+        /// <summary>กดเมาส์ซ้ายค้าง เลื่อนไปช่องอื่นแล้วเริ่มนับใหม่</summary>
+        void Dig()
+        {
+            DiggingConfig.Dig rule = null;
+            GroundTile ground = default;
+            Vector2Int tile = _target.GetValueOrDefault();
+            if (Input.GetMouseButton(0) && _target.HasValue && _targetInReach && _view.TryGetTile(tile.x, tile.y, out ground))
+                rule = _ground.RuleFor(ground);
+            if (rule != null && ground.Macro.Terrain == TerrainKind.Water && IsStandingOn(tile))
+            {
+                rule = null; // ถ้าขุดทางใต้เท้าออก จะยืนอยู่ในน้ำแล้วเดินไปทางไหนไม่ได้
+                _message = "Step off it first";
+            }
+
+            _progress.gameObject.SetActive(rule != null);
+            if (rule == null)
+            {
+                _digging = null;
+                return;
+            }
+
+            if (_digging != tile)
+            {
+                _digging = tile;
+                _digSeconds = 0;
+                PlayerLog.Received("dig input", new { tile.x, tile.y, rule.id, rule.seconds }, PlayerChunk());
+            }
+
+            _digSeconds += Time.deltaTime;
+            float done = Mathf.Min(1, _digSeconds / rule.seconds);
+            _progress.position = new Vector3(tile.x + 0.5f, PlaceholderLook.HeightOf(ground), tile.y + 0.5f);
+            _progress.localScale = new Vector3(done, 1, done);
+            if (done < 1) return;
+
+            _view.Refresh(_ground.Dig(tile.x, tile.y, ground, _items));
+            _message = "+" + rule.amount + " " + rule.item;
+            _digging = null;
+        }
+
+        /// <summary>ปุ่มตัวเลขเลือกสิ่งก่อสร้าง คลิกขวาเพื่อวาง</summary>
+        void Build()
+        {
+            DiggingConfig.Block[] blocks = _ground.Config.blocks;
+            for (int i = 0; i < blocks.Length && i < 9; i++)
+            {
+                if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
+                _block = i;
+                PlayerLog.Received("choose block", new { blocks[i].id }, PlayerChunk());
+            }
+
+            if (!Input.GetMouseButtonDown(1) || !(_target is Vector2Int tile) || !_view.TryGetTile(tile.x, tile.y, out GroundTile ground)) return;
+
+            PlayerLog.Received("build input", new { tile.x, tile.y, blocks[_block].id, inReach = _targetInReach }, PlayerChunk());
+            if (!_targetInReach)
+            {
+                _message = "Too far away";
+                return;
+            }
+
+            if (_ground.TryBuild(tile.x, tile.y, ground, _block, IsStandingOn(tile), _items, out string problem))
+            {
+                _view.Refresh(new[] { (tile.x, tile.y) });
+                _message = "Built " + blocks[_block].id;
+            }
+            else
+            {
+                _message = "Cannot build " + blocks[_block].id + ": " + problem;
+            }
         }
 
         void OnGUI()
         {
             if (!showInfo) return;
 
-            int tileX = Mathf.FloorToInt(_x), tileY = Mathf.FloorToInt(_y);
-            string text = "WASD / arrows: walk     Seed " + worldSeed
-                + "\nPlayer " + Describe(tileX, tileY) + "  chunk " + PlayerChunk()
-                + "\nMouse  " + (_target is Vector2Int target ? Describe(target.x, target.y) : "-")
-                + "\nChunks loaded " + _chunks.LoadedCount;
-            GUI.Box(new Rect(8, 8, 430, 78), GUIContent.none);
-            GUI.Label(new Rect(16, 12, 420, 74), text);
+            string items = string.Join("   ", _items.Items.Select(item => item.Key + " " + item.Value));
+            IEnumerable<string> blocks = _ground.Config.blocks.Select((block, i) =>
+                (i == _block ? "> " : "   ") + (i + 1) + " " + block.id + " (" + block.cost + " " + block.item + ")");
+            string text = "WASD: walk     Hold left click: dig     Right click: build"
+                + "\nItems: " + (items == "" ? "-" : items)
+                + "\nBuild: " + string.Join("  ", blocks)
+                + "\n" + _message
+                + "\n\nPlayer " + Describe(Mathf.FloorToInt(_x), Mathf.FloorToInt(_y)) + "  chunk " + PlayerChunk()
+                + "\nMouse  " + (_target is Vector2Int target ? Describe(target.x, target.y) + (_targetInReach ? "" : "  (too far)") : "-")
+                + "\nSeed " + worldSeed + "     Chunks loaded " + _view.LoadedCount;
+            GUI.Box(new Rect(8, 8, 480, 136), GUIContent.none);
+            GUI.Label(new Rect(16, 12, 470, 130), text);
         }
 
         string Describe(int x, int y)
         {
             string text = "(" + x + ", " + y + ")";
-            if (!TryGetTile(x, y, out MacroTile macro, out TileVariant tile)) return text + " loading";
+            if (!_view.TryGetTile(x, y, out GroundTile ground)) return text + " loading";
+
+            MacroTile macro = ground.Macro;
             if (macro.Terrain == TerrainKind.Bedrock) return text + " edge of the world";
-            return text + "  " + tile.Id + (macro.Ore == MacroTile.None ? "" : " + " + _world.Config.ores[macro.Ore].id)
-                + "  " + _world.Config.zones[macro.Zone].id + " / " + _world.Config.biomes[macro.Biome].id;
-        }
-
-        /// <summary>ทำงานบน thread อื่น ห้ามแตะ object ของ Unity</summary>
-        LoadedChunk BuildChunk(ChunkCoord coord)
-        {
-            UndergroundChunk data = _world.GenerateChunk(coord);
-            return new LoadedChunk { Data = data, MeshData = PlaceholderMeshes.Chunk(_world, data) };
-        }
-
-        void ShowChunk(ChunkCoord coord, LoadedChunk chunk)
-        {
-            chunk.Mesh = chunk.MeshData.ToMesh("Chunk " + coord);
-            chunk.MeshData = null;
-            chunk.View = CreateView(chunk.Mesh.name, chunk.Mesh);
-            chunk.View.transform.position = new Vector3(coord.X * _world.Config.chunkSize, 0, coord.Y * _world.Config.chunkSize);
-        }
-
-        static void HideChunk(ChunkCoord coord, LoadedChunk chunk)
-        {
-            Destroy(chunk.View);
-            Destroy(chunk.Mesh); // Unity ไม่ลบ mesh ให้เองเมื่อลบ GameObject
-        }
-
-        GameObject CreateView(string viewName, Mesh mesh)
-        {
-            var view = new GameObject(viewName);
-            view.transform.SetParent(transform, false);
-            view.AddComponent<MeshFilter>().sharedMesh = mesh;
-            view.AddComponent<MeshRenderer>().sharedMaterial = _material;
-            return view;
+            return text + "  " + (ground.Block != null ? ground.Block.id : ground.Tile.Id)
+                + (macro.Ore == MacroTile.None ? "" : " + " + _ground.World.Config.ores[macro.Ore].id)
+                + "  " + _ground.World.Config.zones[macro.Zone].id + " / " + _ground.World.Config.biomes[macro.Biome].id;
         }
 
         ChunkCoord PlayerChunk()
         {
-            return ChunkCoord.Containing(Mathf.FloorToInt(_x), Mathf.FloorToInt(_y), _world.Config.chunkSize);
+            return ChunkCoord.Containing(Mathf.FloorToInt(_x), Mathf.FloorToInt(_y), _ground.World.Config.chunkSize);
+        }
+
+        bool IsStandingOn(Vector2Int tile)
+        {
+            return TileMovement.Overlaps(_x, _y, PlayerHalfSize, (x, y) => x == tile.x && y == tile.y);
         }
 
         /// <summary>chunk ที่ยังโหลดไม่เสร็จถือว่าเดินเข้าไม่ได้</summary>
         bool IsBlocked(int x, int y)
         {
-            return !TryGetTile(x, y, out MacroTile macro, out TileVariant tile) || !UndergroundWorld.IsWalkable(macro, tile);
+            return !_view.TryGetTile(x, y, out GroundTile tile) || !tile.Walkable;
         }
 
         float HeightAt(int x, int y)
         {
-            return TryGetTile(x, y, out MacroTile macro, out TileVariant tile) ? PlaceholderLook.HeightOf(macro, tile.Solid) : 0;
-        }
-
-        bool TryGetTile(int x, int y, out MacroTile macro, out TileVariant tile)
-        {
-            int size = _world.Config.chunkSize;
-            ChunkCoord coord = ChunkCoord.Containing(x, y, size);
-            macro = default;
-            tile = null;
-            if (!_chunks.TryGet(coord, out LoadedChunk chunk)) return false;
-
-            int index = (y - coord.Y * size) * size + x - coord.X * size;
-            macro = chunk.Data.Macro[index];
-            tile = _world.Tiles[chunk.Data.Tiles[index]];
-            return true;
+            return _view.TryGetTile(x, y, out GroundTile tile) ? PlaceholderLook.HeightOf(tile) : 0;
         }
     }
 }

@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using HollowChoir.Game;
+using HollowChoir.Logging;
+using HollowChoir.World;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace HollowChoir.Tests
+{
+    public class DiggingTests
+    {
+        sealed class MemorySink : ILogSink
+        {
+            public readonly List<LogEntry> Entries = new List<LogEntry>();
+
+            public void Write(LogEntry entry)
+            {
+                lock (Entries) Entries.Add(entry);
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        const long Seed = 20261223;
+        const int Wall = 0;
+        const int Path = 1;
+
+        // แผนที่ตั้งต้นไม่ถูกแก้โดยการขุด จึงใช้ร่วมกันทุกเทสต์ได้
+        static UndergroundWorld _world;
+
+        MemorySink _log;
+        string _directory;
+        EditedUnderground _ground;
+        Inventory _items;
+
+        [SetUp]
+        public void SetUp()
+        {
+            GameLog.Shutdown();
+            _log = new MemorySink();
+            GameLog.Configure(LogSettings.FromFile(new LogSettingsFile(), new List<string>()), _log);
+            _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hollow-choir-saves-" + Guid.NewGuid().ToString("N"));
+            _ground = Ground();
+            _items = new Inventory();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            GameLog.Shutdown();
+            if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
+        }
+
+        static DiggingConfig Config()
+        {
+            return JsonUtility.FromJson<DiggingConfig>(File.ReadAllText(System.IO.Path.Combine(Application.streamingAssetsPath, "Config", "digging.json")));
+        }
+
+        internal static EditedUnderground Ground(DiggingConfig config = null)
+        {
+            _world = _world ?? UndergroundPlayTests.ShippedWorld(Seed);
+            return new EditedUnderground(_world, config ?? Config());
+        }
+
+        static GroundTile TileAt(EditedUnderground ground, int x, int y)
+        {
+            int size = ground.World.Config.chunkSize;
+            ChunkCoord chunk = ChunkCoord.Containing(x, y, size);
+            return ground.Apply(ground.World.GenerateChunk(chunk))[(y - chunk.Y * size) * size + x - chunk.X * size];
+        }
+
+        /// <summary>ช่องแรกที่ตรงเงื่อนไข ไล่จากกลางแผนที่ออกไป</summary>
+        (int x, int y, GroundTile tile) Find(Func<GroundTile, bool> matches, Func<int, int, bool> where = null)
+        {
+            int size = _ground.World.Config.chunkSize;
+            for (int ring = 0; ring < 14; ring++)
+            {
+                for (int cy = -ring; cy <= ring; cy++)
+                {
+                    for (int cx = -ring; cx <= ring; cx++)
+                    {
+                        if (Math.Max(Math.Abs(cx), Math.Abs(cy)) != ring) continue;
+                        GroundTile[] tiles = _ground.Apply(_ground.World.GenerateChunk(new ChunkCoord(cx, cy)));
+                        for (int i = 0; i < tiles.Length; i++)
+                        {
+                            int x = cx * size + i % size, y = cy * size + i / size;
+                            if (matches(tiles[i]) && (where == null || where(x, y))) return (x, y, tiles[i]);
+                        }
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("The world has no such tile");
+        }
+
+        static bool IsPlainRock(GroundTile tile)
+        {
+            return tile.Macro.Terrain == TerrainKind.Rock && tile.Macro.Ore == MacroTile.None && !tile.Tile.IsObject;
+        }
+
+        // ---------- ขุด ----------
+
+        [Test]
+        public void DiggingRock_OpensTheTile_AndLeavesTheOriginalMapAlone()
+        {
+            (int x, int y, GroundTile rock) = Find(IsPlainRock, (tx, ty) => tx < 0 && ty < 0);
+            ushort[] before = _world.GenerateChunk(ChunkCoord.Containing(x, y, 32)).Tiles;
+
+            Assert.That(_ground.Dig(x, y, rock, _items), Is.EqualTo(new[] { (x, y) }));
+
+            GroundTile after = TileAt(_ground, x, y);
+            Assert.That(after.Walkable, Is.True);
+            Assert.That(after.Macro.Biome, Is.EqualTo(rock.Macro.Biome));
+            Assert.That(_ground.RuleFor(after), Is.Null);
+            Assert.That(_items.Items, Is.EquivalentTo(new Dictionary<string, int> { { "stone", 1 } }));
+            Assert.That(_world.MacroAt(x, y).Terrain, Is.EqualTo(TerrainKind.Rock));
+            Assert.That(_world.GenerateChunk(ChunkCoord.Containing(x, y, 32)).Tiles, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void DiggingOre_GivesThatOre_AndRemovesIt()
+        {
+            for (int ore = 0; ore < _world.Config.ores.Length; ore++)
+            {
+                (int x, int y, GroundTile tile) = Find(t => t.Macro.Ore == ore && !t.Tile.IsObject);
+                _ground.Dig(x, y, tile, _items);
+                Assert.That(_items.Count(_world.Config.ores[ore].id), Is.EqualTo(1));
+                Assert.That(TileAt(_ground, x, y).Macro.Ore, Is.EqualTo(MacroTile.None));
+            }
+
+            Assert.That(_items.Count("stone"), Is.Zero);
+        }
+
+        [Test]
+        public void DiggingABigObject_RemovesAllOfIt_AlsoAcrossChunkBorders()
+        {
+            // ซากรถถังที่คร่อมสอง chunk ขุดจากชิ้นที่ไม่ใช่มุมเริ่มต้น
+            (int x, int y, GroundTile part) = Find(t => t.Tile.Id == "tank_wreck" && t.Tile.PartX == 2 && t.Tile.PartY == 1, (tx, ty) => (tx & 31) < 2);
+            List<(int x, int y)> changed = _ground.Dig(x, y, part, _items);
+
+            Assert.That(changed.Distinct().Count(), Is.EqualTo(6));
+            Assert.That(changed.Select(c => ChunkCoord.Containing(c.x, c.y, 32)).Distinct().Count(), Is.GreaterThan(1));
+            foreach ((int cx, int cy) in changed)
+            {
+                Assert.That(_world.Tiles[_world.GenerateChunk(ChunkCoord.Containing(cx, cy, 32)).Tiles[(cy & 31) * 32 + (cx & 31)]].Id, Is.EqualTo("tank_wreck"));
+                Assert.That(TileAt(_ground, cx, cy).Walkable, Is.True);
+            }
+
+            Assert.That(_items.Count("scrap"), Is.EqualTo(5));
+        }
+
+        [Test]
+        public void DiggingAnObject_KeepsWhatWasAlreadyDugOrBuiltUnderIt()
+        {
+            // เซฟเก่าที่แผนที่เปลี่ยนไป: วัตถุโผล่มาทับช่องที่ผู้เล่นเคยขุดและสร้างกำแพงไว้
+            (int x, int y, GroundTile part) = Find(t => t.Tile.Id == "tank_wreck" && t.Tile.PartX == 0 && t.Tile.PartY == 0);
+            _ground.Edits.Set(x + 1, y, new TileEdit(false, Wall + 1));
+            _ground.Edits.Set(x + 2, y, new TileEdit(true, Wall + 1));
+
+            Assert.That(_ground.Dig(x, y, part, _items).Count, Is.EqualTo(5));
+            Assert.That(TileAt(_ground, x + 1, y).Block, Is.SameAs(_ground.Config.blocks[Wall]));
+            Assert.That(TileAt(_ground, x + 2, y).Block, Is.SameAs(_ground.Config.blocks[Wall]));
+        }
+
+        [Test]
+        public void DiggingAnObjectInRock_AlsoGivesTheOreInside()
+        {
+            (int x, int y, GroundTile tile) = Find(t => t.Tile.Id == "hanging_house" && t.Macro.Ore != MacroTile.None);
+            string ore = _world.Config.ores[tile.Macro.Ore].id;
+            int expected = Enumerable.Range(0, 9).Count(i =>
+                _world.MacroAt(x - tile.Tile.PartX + i % 3, y - tile.Tile.PartY + i / 3).Ore == tile.Macro.Ore);
+
+            Assert.That(_ground.Dig(x, y, tile, _items).Count, Is.EqualTo(9));
+            Assert.That(_items.Count(ore), Is.EqualTo(expected));
+            Assert.That(_items.Count("stone"), Is.EqualTo(9));
+        }
+
+        [Test]
+        public void FloorWaterAndBedrock_CannotBeDug()
+        {
+            var nothing = new[]
+            {
+                Find(t => t.Macro.Terrain == TerrainKind.Floor && !t.Tile.IsObject), Find(t => t.Macro.Terrain == TerrainKind.Water),
+                (x: 600, y: 0, tile: _ground.SurfaceAt(600, 0))
+            };
+            Assert.That(nothing[2].tile.Macro.Terrain, Is.EqualTo(TerrainKind.Bedrock));
+            foreach ((int x, int y, GroundTile tile) in nothing)
+            {
+                Assert.That(_ground.RuleFor(tile), Is.Null);
+                Assert.Throws<InvalidOperationException>(() => _ground.Dig(x, y, tile, _items));
+            }
+
+            Assert.That(_ground.Edits.Version, Is.Zero);
+        }
+
+        // ---------- สร้าง ----------
+
+        [Test]
+        public void AWall_CostsStone_BlocksTheWay_AndGivesTheStoneBackWhenDug()
+        {
+            (int x, int y, GroundTile rail) = Find(t => t.Tile.Id == "rail_straight");
+            _items.Add("stone", 1);
+
+            Assert.That(_ground.TryBuild(x, y, rail, Wall, false, _items, out string problem), Is.True, problem);
+            GroundTile wall = TileAt(_ground, x, y);
+            Assert.That(wall.Walkable, Is.False);
+            Assert.That(_items.Count("stone"), Is.Zero);
+
+            _ground.Dig(x, y, wall, _items);
+            GroundTile after = TileAt(_ground, x, y);
+            Assert.That(after.Walkable, Is.True);
+            Assert.That(after.Tile, Is.SameAs(rail.Tile)); // รางที่อยู่ข้างใต้ต้องกลับมา
+            Assert.That(_items.Count("stone"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AWall_OnDugGround_LeavesDugGroundWhenRemoved()
+        {
+            (int x, int y, GroundTile rock) = Find(IsPlainRock);
+            _ground.Dig(x, y, rock, _items);
+            Assert.That(_ground.TryBuild(x, y, TileAt(_ground, x, y), Wall, false, _items, out _), Is.True);
+            _ground.Dig(x, y, TileAt(_ground, x, y), _items);
+            Assert.That(TileAt(_ground, x, y).Walkable, Is.True);
+            Assert.That(_items.Count("stone"), Is.EqualTo(1)); // ขุดได้ 1 ใช้ 1 ได้คืน 1
+        }
+
+        [Test]
+        public void APath_MakesWaterWalkable_UntilItIsDug()
+        {
+            (int x, int y, GroundTile water) = Find(t => t.Macro.Terrain == TerrainKind.Water);
+            Assert.That(water.Walkable, Is.False);
+            _items.Add("stone", 1);
+            Assert.That(_ground.TryBuild(x, y, water, Path, true, _items, out string problem), Is.True, problem);
+            Assert.That(TileAt(_ground, x, y).Walkable, Is.True);
+            _ground.Dig(x, y, TileAt(_ground, x, y), _items);
+            Assert.That(TileAt(_ground, x, y).Walkable, Is.False);
+        }
+
+        [Test]
+        public void Building_IsRefusedWithAReason_AndTakesNothing()
+        {
+            (int x, int y, GroundTile tile) floor = Find(t => t.Walkable, (x, y) => x > 3);
+            (int x, int y, GroundTile tile) rock = Find(IsPlainRock);
+            (int x, int y, GroundTile tile) water = Find(t => t.Macro.Terrain == TerrainKind.Water);
+            (int x, int y, GroundTile tile) crate = Find(t => t.Tile.Id == "supply_crate");
+
+            string Refused((int x, int y, GroundTile tile) at, int block, bool occupied = false)
+            {
+                int version = _ground.Edits.Version;
+                int stone = _items.Count("stone");
+                Assert.That(_ground.TryBuild(at.x, at.y, at.tile, block, occupied, _items, out string problem), Is.False);
+                Assert.That(_ground.Edits.Version, Is.EqualTo(version));
+                Assert.That(_items.Count("stone"), Is.EqualTo(stone));
+                return problem;
+            }
+
+            Assert.That(Refused(floor, Wall), Is.EqualTo("needs 1 stone"));
+            _items.Add("stone", 5);
+            Assert.That(Refused(rock, Wall), Is.EqualTo("can only be placed on floor"));
+            Assert.That(Refused(water, Wall), Is.EqualTo("can only be placed on floor"));
+            Assert.That(Refused(crate, Wall), Is.EqualTo("can only be placed on floor"));
+            Assert.That(Refused(floor, Path), Is.EqualTo("can only be placed on water"));
+            Assert.That(Refused(floor, Wall, true), Is.EqualTo("someone is standing here"));
+            Assert.That(Refused((0, 0, TileAt(_ground, 0, 0)), Wall), Is.EqualTo("the start tile must stay open"));
+
+            Assert.That(_ground.TryBuild(floor.x, floor.y, floor.tile, Wall, false, _items, out _), Is.True);
+            floor.tile = TileAt(_ground, floor.x, floor.y);
+            Assert.That(Refused(floor, Wall), Is.EqualTo("something is already built here"));
+        }
+
+        [Test]
+        public void Edits_NeverChangeAnArrayThatAnotherThreadMayBeReading()
+        {
+            _ground.Edits.Set(-1, -1, new TileEdit(true, 0));
+            TileEdit[] seen = _ground.Edits.Chunks.Single().Value;
+            _ground.Edits.Set(-1, -2, new TileEdit(true, 1));
+            Assert.That(seen.Count(e => !e.IsEmpty), Is.EqualTo(1));
+            Assert.That(_ground.Edits.At(-1, -2).Block, Is.EqualTo(1));
+            Assert.That(_ground.Edits.At(-1, -1).Cleared, Is.True);
+            Assert.That(_ground.Edits.Version, Is.EqualTo(2));
+        }
+
+        // ---------- เซฟ ----------
+
+        /// <summary>โลกที่มีทั้งการขุด กำแพง และทางบนน้ำ กระจายหลาย chunk</summary>
+        void PlayALittle()
+        {
+            var random = new System.Random(11);
+            for (int i = 0; i < 400; i++)
+            {
+                int x = random.Next(-130, 60), y = random.Next(-130, 60);
+                GroundTile tile = TileAt(_ground, x, y);
+                if (_ground.RuleFor(tile) != null) _ground.Dig(x, y, tile, _items);
+                else _ground.TryBuild(x, y, tile, tile.Macro.Terrain == TerrainKind.Water ? Path : Wall, false, _items, out _);
+            }
+
+            Assert.That(_ground.Edits.Chunks.SelectMany(c => c.Value).Select(e => e.Block).Distinct().Count(), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void SaveAndLoad_GiveTheSameWorld_EvenIfBlocksAreReordered()
+        {
+            PlayALittle();
+            var saves = new UndergroundSaves(_directory);
+            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "abc", _items, -12.25f, 3.5f)), Is.True);
+
+            DiggingConfig reordered = Config();
+            Array.Reverse(reordered.blocks);
+            EditedUnderground loaded = Ground(reordered);
+            var items = new Inventory();
+            Assert.That(saves.TryRead(Seed, out UndergroundSave save), Is.True);
+            save.Restore(loaded, items);
+
+            Assert.That((save.playerX, save.playerY, save.mapVersion), Is.EqualTo((-12.25f, 3.5f, "abc")));
+            Assert.That(items.Items, Is.EqualTo(_items.Items));
+            int different = 0;
+            for (int i = 0; i < 36; i++)
+            {
+                UndergroundChunk chunk = _world.GenerateChunk(new ChunkCoord(i % 6 - 4, i / 6 - 4));
+                GroundTile[] before = _ground.Apply(chunk), after = loaded.Apply(chunk);
+                for (int t = 0; t < before.Length; t++)
+                    if (before[t].Block?.id != after[t].Block?.id || before[t].Tile != after[t].Tile || before[t].Macro.Terrain != after[t].Macro.Terrain) different++;
+            }
+
+            Assert.That(different, Is.Zero);
+        }
+
+        [Test]
+        public void DamagedSave_IsRejected_WithoutChangingAnything()
+        {
+            PlayALittle();
+            string good = JsonUtility.ToJson(UndergroundSave.Create(_ground, "abc", _items, 0, 0));
+
+            string Problem(Action<UndergroundSave> damage)
+            {
+                var save = JsonUtility.FromJson<UndergroundSave>(good);
+                damage(save);
+                EditedUnderground fresh = Ground();
+                var items = new Inventory();
+                string message = Assert.Throws<FormatException>(() => save.Restore(fresh, items)).Message;
+                Assert.That(fresh.Edits.Version, Is.Zero);
+                Assert.That(items.Items.Count, Is.Zero);
+                return message;
+            }
+
+            Assert.That(Problem(s => s.version = 2), Does.Contain("version 2 is not supported"));
+            Assert.That(Problem(s => s.worldSeed = 5), Does.Contain("belongs to world seed 5"));
+            Assert.That(Problem(s => s.items[0].count = -1), Does.Contain("items are damaged"));
+            Assert.That(Problem(s => s.chunks.Last().tiles[0] = 1024), Does.Contain("is damaged"));
+            Assert.That(Problem(s => s.chunks.Last().edits[0] = 99), Does.Contain("is damaged"));
+            Assert.That(Problem(s => s.chunks.Last().edits = new int[0]), Does.Contain("is damaged"));
+            Assert.That(Problem(s => s.chunks.Last().x = 999), Does.Contain("chunk (999,"));
+            Assert.That(Problem(s => s.blocks[0] = "old_wall"), Does.Contain("no longer has block 'old_wall'"));
+        }
+
+        [Test]
+        public void SaveFile_KeepsABackup_AndABrokenFileIsNeverOverwritten()
+        {
+            var saves = new UndergroundSaves(_directory);
+            string path = saves.PathFor(Seed);
+            Assert.That(saves.TryRead(Seed, out UndergroundSave save), Is.True);
+            Assert.That(save, Is.Null);
+
+            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "first", _items, 1, 1)), Is.True);
+            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "second", _items, 2, 2)), Is.True);
+            Assert.That(saves.TryWrite(UndergroundSave.Create(_ground, "third", _items, 3, 3)), Is.True);
+            Assert.That(File.ReadAllText(path), Does.Contain("third"));
+            Assert.That(File.ReadAllText(path + ".bak"), Does.Contain("second"));
+            Assert.That(File.Exists(path + ".tmp"), Is.False);
+            Assert.That(_log.Entries.Any(e => e.Level == LogLevel.Error), Is.False);
+
+            foreach (string broken in new[] { "", "{ \"version\": 1, \"chunks\": [" })
+            {
+                _log.Entries.Clear();
+                File.WriteAllText(path, broken);
+                Assert.That(saves.TryRead(Seed, out _), Is.False);
+                Assert.That(File.ReadAllText(path), Is.EqualTo(broken));
+                string error = LogFormatter.Format(_log.Entries.Single(e => e.Level == LogLevel.Error));
+                Assert.That(error, Does.Contain("Cannot use the save file"));
+                Assert.That(error, Does.Contain("Restore the .bak file"));
+            }
+        }
+
+        [Test]
+        public void SaveThatCannotBeWritten_IsLogged()
+        {
+            File.WriteAllText(_directory, "a file where the folder should be");
+            try
+            {
+                Assert.That(new UndergroundSaves(_directory).TryWrite(UndergroundSave.Create(_ground, "abc", _items, 0, 0)), Is.False);
+                Assert.That(LogFormatter.Format(_log.Entries.Single(e => e.Level == LogLevel.Error)), Does.Contain("Cannot write the save file"));
+            }
+            finally
+            {
+                File.Delete(_directory);
+            }
+        }
+
+        // ---------- digging.json ----------
+
+        [Test]
+        public void InvalidDiggingFile_IsRejectedWithEveryProblemListed()
+        {
+            DiggingConfig config = Config();
+            config.reach = 0;
+            config.dig[0].id = "rook";
+            config.dig[1].seconds = 0;
+            config.dig[2].amount = 0;
+            config.blocks[0].on = new[] { "lava" };
+            config.blocks[1].item = "gold";
+
+            // reach เป็นปัญหาพื้นฐาน จะรายงานก่อนตรวจส่วนที่เหลือ
+            Assert.That(Assert.Throws<ArgumentException>(() => Ground(config)).Message, Does.Contain("reach must be 0.5 to 10"));
+            config.reach = 2;
+            string error = Assert.Throws<ArgumentException>(() => Ground(config)).Message;
+            Assert.That(error, Does.Contain("dig: 'rock' is on the map but has no entry"));
+            Assert.That(error, Does.Contain("dig.rook: no such ore or object"));
+            Assert.That(error, Does.Contain("dig.copper.seconds must be more than 0"));
+            Assert.That(error, Does.Contain("dig.iron.amount must be 1 to 999"));
+            Assert.That(error, Does.Contain("blocks.stone_wall.on must be floor, water or both"));
+            Assert.That(error, Does.Contain("blocks.stone_path.item: digging never gives 'gold'"));
+        }
+    }
+}

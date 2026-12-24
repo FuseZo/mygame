@@ -43,10 +43,9 @@ namespace HollowChoir.Game
             return edge == TileSet.OpenEdge || edge == "shore" || edge == "deep";
         }
 
-        /// <summary>วัตถุหลายช่อง ชื่อขอบที่มี ':' คือรอยต่อภายในวัตถุ</summary>
         public static bool IsLargeObject(TileVariant tile)
         {
-            return tile.Edges.Any(edge => edge.Contains(':'));
+            return tile.Width * tile.Height > 1;
         }
 
         /// <summary>ของตกแต่งขนาดหนึ่งช่อง</summary>
@@ -55,10 +54,11 @@ namespace HollowChoir.Game
             return tile.Edges.All(IsPlainEdge) && !PlainTiles.Contains(tile.Id);
         }
 
-        public static float HeightOf(MacroTile macro, bool solid)
+        public static float HeightOf(GroundTile ground)
         {
-            if (macro.Terrain == TerrainKind.Rock || macro.Terrain == TerrainKind.Bedrock) return RockHeight;
-            return solid ? ObjectHeight : 0;
+            if (ground.Block != null) return ground.Block.solid ? RockHeight : 0;
+            if (ground.Macro.Terrain == TerrainKind.Rock || ground.Macro.Terrain == TerrainKind.Bedrock) return RockHeight;
+            return ground.Tile.Solid ? ObjectHeight : 0;
         }
     }
 }
