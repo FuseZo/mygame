@@ -18,6 +18,9 @@ namespace HollowChoir.World
         public sealed class Dig
         {
             public string id;
+            /// <summary>ต้องใช้เครื่องมือ tier นี้ขึ้นไป (ดู crafting.json) 0 = มือเปล่าก็ขุดได้</summary>
+            public int tier;
+            /// <summary>เวลาขุดด้วยมือเปล่า</summary>
             public float seconds;
             /// <summary>ของที่ได้</summary>
             public string item;
@@ -62,7 +65,12 @@ namespace HollowChoir.World
             foreach (string id in needed.Except(dig.Select(d => d.id))) problems.Add("dig: '" + id + "' is on the map but has no entry");
             foreach (string id in dig.Select(d => d.id).Except(needed)) problems.Add("dig." + id + ": no such ore or object");
 
-            foreach (Dig entry in dig) CheckCost("dig." + entry.id, entry.seconds, entry.item, "amount", entry.amount, problems);
+            foreach (Dig entry in dig)
+            {
+                CheckCost("dig." + entry.id, entry.seconds, entry.item, "amount", entry.amount, problems);
+                if (entry.tier < 0) problems.Add("dig." + entry.id + ".tier must not be negative");
+            }
+
             if (blocks.Length > MaxBlocks) problems.Add("blocks must have at most " + MaxBlocks + " entries");
             foreach (Block block in blocks)
             {

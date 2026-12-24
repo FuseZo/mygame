@@ -66,8 +66,8 @@ namespace HollowChoir.World
             return Resolve(x, y, macro, PlainTile(macro));
         }
 
-        /// <summary>เวลาขุดและของที่จะได้ null = ไม่มีอะไรให้ขุด</summary>
-        public DiggingConfig.Dig RuleFor(GroundTile ground)
+        /// <summary>เวลาขุด เครื่องมือที่ต้องใช้ และของที่จะได้ null = ไม่มีอะไรให้ขุด</summary>
+        public DiggingConfig.Dig RuleFor(int x, int y, GroundTile ground)
         {
             if (ground.Block != null)
             {
@@ -75,20 +75,33 @@ namespace HollowChoir.World
                 return new DiggingConfig.Dig { id = block.id, seconds = block.seconds, item = block.item, amount = block.cost };
             }
 
-            if (ground.Tile.IsObject) return _rules[ground.Tile.Id];
+            if (ground.Tile.IsObject)
+            {
+                DiggingConfig.Dig rule = _rules[ground.Tile.Id];
+                int tier = rule.tier; // ได้แร่ใต้วัตถุด้วย จึงต้องใช้เครื่องมือที่ขุดแร่นั้นได้
+                foreach ((int partX, int partY) in PartsOf(x, y, ground.Tile))
+                {
+                    byte ore = World.MacroAt(partX, partY).Ore;
+                    if (ore != MacroTile.None && !Edits.At(partX, partY).Cleared) tier = Math.Max(tier, _rules[World.Config.ores[ore].id].tier);
+                }
+
+                return new DiggingConfig.Dig { id = rule.id, tier = tier, seconds = rule.seconds, item = rule.item, amount = rule.amount };
+            }
+
             if (ground.Macro.Terrain != TerrainKind.Rock) return null;
             return _rules[ground.Macro.Ore == MacroTile.None ? DiggingConfig.Rock : World.Config.ores[ground.Macro.Ore].id];
         }
 
         /// <summary>ขุดช่องนี้ออก วัตถุหลายช่องหายไปทั้งชิ้น และแร่ที่อยู่ใต้วัตถุก็ได้ด้วย</summary>
         /// <returns>ทุกช่องที่เปลี่ยน ใช้วาดภาพใหม่</returns>
-        /// <exception cref="InvalidOperationException">ช่องนี้ไม่มีอะไรให้ขุด</exception>
-        public List<(int x, int y)> Dig(int x, int y, GroundTile ground, Inventory items)
+        /// <exception cref="InvalidOperationException">ช่องนี้ไม่มีอะไรให้ขุด หรือเครื่องมือ tier ต่ำเกินไป ให้ตรวจจาก RuleFor ก่อน</exception>
+        public List<(int x, int y)> Dig(int x, int y, GroundTile ground, int toolTier, Inventory items)
         {
             ChunkCoord chunk = ChunkCoord.Containing(x, y, _size);
-            DiggingConfig.Dig rule = RuleFor(ground);
-            Log.Received("dig", new { x, y, target = rule?.id }, chunk);
+            DiggingConfig.Dig rule = RuleFor(x, y, ground);
+            Log.Received("dig", new { x, y, target = rule?.id, toolTier }, chunk);
             if (rule == null) throw new InvalidOperationException("There is nothing to dig at (" + x + ", " + y + ")");
+            if (toolTier < rule.tier) throw new InvalidOperationException(rule.id + " needs a tool of tier " + rule.tier + ", not " + toolTier);
 
             var changed = new List<(int x, int y)>();
             if (ground.Block != null)
@@ -98,15 +111,13 @@ namespace HollowChoir.World
             }
             else
             {
-                TileVariant tile = ground.Tile;
-                for (int i = 0; i < tile.Width * tile.Height; i++)
+                foreach ((int partX, int partY) in PartsOf(x, y, ground.Tile))
                 {
-                    int partX = x - tile.PartX + i % tile.Width, partY = y - tile.PartY + i / tile.Width;
                     TileEdit edit = Edits.At(partX, partY);
                     if (edit.Cleared) continue; // เกิดได้เมื่อไฟล์แผนที่ถูกแก้หลังเซฟ แล้ววัตถุใหม่มาทับที่ที่เคยขุด
 
                     byte ore = World.MacroAt(partX, partY).Ore;
-                    if (tile.IsObject && ore != MacroTile.None) Give(_rules[World.Config.ores[ore].id], items);
+                    if (ground.Tile.IsObject && ore != MacroTile.None) Give(_rules[World.Config.ores[ore].id], items);
                     Edits.Set(partX, partY, new TileEdit(true, edit.Block));
                     changed.Add((partX, partY));
                 }
@@ -151,6 +162,13 @@ namespace HollowChoir.World
             if (!type.solid) return null;
             if (occupied) return "someone is standing here";
             return x == 0 && y == 0 ? "the start tile must stay open" : null; // จุดเกิดและทางขึ้นหมู่บ้าน
+        }
+
+        /// <summary>ทุกช่องของวัตถุที่ช่อง (x, y) เป็นส่วนหนึ่ง</summary>
+        static IEnumerable<(int x, int y)> PartsOf(int x, int y, TileVariant tile)
+        {
+            for (int i = 0; i < tile.Width * tile.Height; i++)
+                yield return (x - tile.PartX + i % tile.Width, y - tile.PartY + i / tile.Width);
         }
 
         TileVariant PlainTile(MacroTile macro)

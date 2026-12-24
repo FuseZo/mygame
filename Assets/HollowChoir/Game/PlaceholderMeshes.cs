@@ -21,8 +21,14 @@ namespace HollowChoir.Game
         static readonly Color32 Object = new Color32(214, 178, 72, 255);
         static readonly Color32 Arena = new Color32(178, 48, 54, 255);
         static readonly Color32 Route = new Color32(255, 244, 190, 255);
-        static readonly Color32 Wall = new Color32(168, 172, 184, 255);
-        static readonly Color32 Path = new Color32(120, 116, 112, 255);
+        static readonly Color32 UnknownBlock = new Color32(255, 0, 255, 255);
+
+        // ตาม id ของ blocks ใน digging.json
+        static readonly Dictionary<string, Color32> Blocks = new Dictionary<string, Color32>
+        {
+            { "stone_wall", new Color32(168, 172, 184, 255) }, { "stone_path", new Color32(120, 116, 112, 255) },
+            { "workbench", new Color32(186, 112, 58, 255) }
+        };
 
         // แนวที่ต่อกันข้ามช่อง ตามชื่อขอบใน underground_tiles.json
         static readonly Dictionary<string, Color32> Lines = new Dictionary<string, Color32>
@@ -107,7 +113,7 @@ namespace HollowChoir.Game
         {
             MacroTile macro = ground.Macro;
             TileVariant tile = ground.Tile;
-            if (ground.Block != null) return ground.Block.solid ? Wall : Path;
+            if (ground.Block != null) return Blocks.TryGetValue(ground.Block.id, out Color32 block) ? block : UnknownBlock;
             if (macro.Terrain == TerrainKind.Bedrock) return Bedrock;
             if (macro.Terrain == TerrainKind.Water) return tile.Id == "water_deep" ? DeepWater : ShallowWater;
 
