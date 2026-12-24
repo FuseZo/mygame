@@ -13,16 +13,19 @@ namespace HollowChoir.World
         /// <summary>ช่องนี้เป็นส่วนไหนของวัตถุหลายช่อง นับจากมุมตะวันตกเฉียงใต้</summary>
         public readonly int PartX;
         public readonly int PartY;
+        /// <summary>เดินผ่านไม่ได้</summary>
+        public readonly bool Solid;
         /// <summary>ชื่อขอบ เหนือ ตะวันออก ใต้ ตะวันตก</summary>
         public readonly IReadOnlyList<string> Edges;
         internal readonly int[] Sockets;
 
-        internal TileVariant(string id, int rotation, int partX, int partY, string[] edges, int[] sockets)
+        internal TileVariant(string id, int rotation, int partX, int partY, bool solid, string[] edges, int[] sockets)
         {
             Id = id;
             Rotation = rotation;
             PartX = partX;
             PartY = partY;
+            Solid = solid;
             Edges = edges;
             Sockets = sockets;
         }
@@ -140,6 +143,7 @@ namespace HollowChoir.World
                 if (tile.weight < 1 || tile.weight > 10000) problems.Add(key + ".weight must be 1 to 10000");
                 if (tile.width < 0 || tile.width > 8 || tile.height < 0 || tile.height > 8) problems.Add(key + ": width and height must be 1 to 8");
                 if (!single && tile.rotate) problems.Add(key + ": a tile larger than 1x1 cannot use rotate");
+                if (tile.solid && tile.on != null && (tile.on.Contains("route") || tile.on.Contains("arena"))) problems.Add(key + ": a solid tile cannot be on route or arena");
                 if (tile.fallback && (!single || tile.rotate)) problems.Add(key + ": a fallback must be 1x1 without rotate");
             }
 
@@ -175,7 +179,7 @@ namespace HollowChoir.World
                 y == 0 ? outer[2] : Vertical(y - 1),
                 x == 0 ? outer[3] : Horizontal(x - 1)
             };
-            _variants.Add(new TileVariant(tile.id, rotation, x, y, edges, Array.ConvertAll(edges, SocketFor)));
+            _variants.Add(new TileVariant(tile.id, rotation, x, y, tile.solid, edges, Array.ConvertAll(edges, SocketFor)));
             _sources.Add(tile);
         }
 

@@ -133,8 +133,8 @@ namespace HollowChoir.EditorTools
 
         void DrawLegend()
         {
-            for (int i = 0; i < _world.Config.biomes.Length; i++) DrawSwatch(UndergroundPreview.BiomeColor(i), _world.Config.biomes[i].id);
-            for (int i = 0; i < _world.Config.ores.Length; i++) DrawSwatch(UndergroundPreview.OreColor(i), "ore: " + _world.Config.ores[i].id);
+            for (int i = 0; i < _world.Config.biomes.Length; i++) DrawSwatch(PlaceholderLook.BiomeColor(i), _world.Config.biomes[i].id);
+            for (int i = 0; i < _world.Config.ores.Length; i++) DrawSwatch(PlaceholderLook.OreColor(i), "ore: " + _world.Config.ores[i].id);
             DrawSwatch(UndergroundPreview.Route, "route to a boss");
             DrawSwatch(UndergroundPreview.Arena, "boss arena");
         }

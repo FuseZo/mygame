@@ -1,7 +1,7 @@
 {
     "name": "HollowChoir.Tests.EditMode",
     "rootNamespace": "HollowChoir.Tests",
-    "references": ["HollowChoir.Core", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["HollowChoir.Core", "HollowChoir.Game", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],
