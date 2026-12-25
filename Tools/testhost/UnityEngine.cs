@@ -185,7 +185,8 @@ namespace UnityEngine
     {
         None = 0, A = 97, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
         Alpha0 = 48, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, Alpha6, Alpha7, Alpha8, Alpha9,
-        UpArrow = 273, DownArrow, RightArrow, LeftArrow, Space = 32, Escape = 27, Return = 13, LeftShift = 304, Mouse0 = 323, Mouse1, Mouse2
+        UpArrow = 273, DownArrow, RightArrow, LeftArrow, Space = 32, Escape = 27, Return = 13, LeftShift = 304, Mouse0 = 323, Mouse1, Mouse2,
+        F1 = 282, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
     }
     [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, HideInInspector = 2, DontSaveInEditor = 4, NotEditable = 8, DontSaveInBuild = 16, DontUnloadUnusedAsset = 32, DontSave = 52, HideAndDontSave = 61 }
 
@@ -486,7 +487,9 @@ namespace UnityEngine
     public static class GUI
     {
         public static GUISkin skin = new GUISkin();
+        public static Color color = Color.white;
         public static void Box(Rect position, GUIContent content) { }
+        public static void Box(Rect position, string text) { }
         public static void Label(Rect position, GUIContent content) { }
         public static void Label(Rect position, string text) { }
     }

@@ -5,6 +5,7 @@ using System.Linq;
 using HollowChoir.Game;
 using HollowChoir.Logging;
 using HollowChoir.Progression;
+using HollowChoir.Survival;
 using HollowChoir.World;
 using NUnit.Framework;
 using UnityEngine;
@@ -395,6 +396,37 @@ namespace HollowChoir.Tests
             Skills late = SkillTests.TinySkills();
             older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), late);
             Assert.That(late.Of(0).Level("stone"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheDifficultyAndHealth_AreStoredInTheSave_AndAnOlderSaveStillOpens()
+        {
+            PlayALittle();
+            Vitals health = SurvivalTests.VitalsIn("calling");
+            health.Of(0).Hurt(70, "deep dark", new ChunkCoord(0, 0));
+            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, health));
+            Assert.That(json, Does.Contain("calling"));
+
+            var reloaded = JsonUtility.FromJson<WorldSave>(json);
+            Assert.That(reloaded.version, Is.EqualTo(WorldSave.CurrentVersion));
+            Vitals after = new Vitals(SurvivalTests.Tiny());
+            Assert.That(after.LoadMode(reloaded.mode), Is.True);
+            after.Restore(0, reloaded.vitals[0]);
+            Assert.That(after.Mode.id, Is.EqualTo("calling"));
+            Assert.That(after.Of(0).Health, Is.EqualTo(30));
+
+
+
+            // เซฟรุ่นก่อนมีการเอาตัวรอดยังเปิดต่อได้ ใช้ defaultMode และเลือดเต็ม
+            var older = JsonUtility.FromJson<WorldSave>(json);
+            older.version = WorldSave.BeforeSurvival;
+            older.vitals = null;
+            older.mode = null;
+            // เกมเรียก LoadMode จากไฟล์เซฟเสมอเมื่อโลกเคยเล่นแล้ว จึงไม่มีทางเปลี่ยนโหมดกลางคัน
+            Vitals late = new Vitals(SurvivalTests.Tiny());
+            older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, late);
+            Assert.That(late.Mode.id, Is.EqualTo("normal"));
+            Assert.That(late.Of(0).Health, Is.EqualTo(100));
         }
 
         [Test]

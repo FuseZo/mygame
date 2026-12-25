@@ -16,6 +16,8 @@ namespace HollowChoir.Game
         public float Reach => _baseReach + (Skills == null ? 0 : Skills.Of(LocalPlayer).ReachBonus());
         /// <summary>เลเวลทักษะตามหัวข้อ 4 เก็บแยกต่อผู้เล่น co-op จึงเก่งคนละอย่างกันได้</summary>
         public readonly HollowChoir.Progression.Skills Skills;
+        /// <summary>เลือดและความตายตามหัวข้อ 7.4 โหมดความยากเลือกตอนสร้างโลก</summary>
+        public readonly HollowChoir.Survival.Vitals Vitals;
         /// <summary>เครื่องนี้เล่นเป็นผู้เล่นหมายเลขไหน คนเดียวเสมอคือ 0</summary>
         public const int LocalPlayer = 0;
         public readonly WorldClock Clock;
@@ -27,10 +29,11 @@ namespace HollowChoir.Game
 
         readonly float _baseReach;
 
-        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.Vitals vitals, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
         {
             Camera = camera;
             Skills = skills;
+            Vitals = vitals;
             Iso = iso;
             CameraSize = cameraSize;
             _baseReach = reach;
@@ -41,6 +44,9 @@ namespace HollowChoir.Game
         }
 
         public HollowChoir.Progression.Skills.PlayerSkills Mine => Skills?.Of(LocalPlayer);
+
+        /// <summary>เลือดของเครื่องนี้</summary>
+        public HollowChoir.Survival.Vitals.PlayerVitals Local => Vitals?.Of(LocalPlayer);
 
         /// <summary>กี่ครั้งที่เลเวลขึ้น ใช้เป็นสัญญาณให้ไปตรวจเงื่อนไขบอสใหม่</summary>
         public int LevelChanges { get; private set; }
