@@ -1,4 +1,4 @@
-// สีจากจุดของ mesh ไม่มีแสง กำแพงที่บังตัวละครจะโปร่งเป็นลายจุดรอบตัว
+// สีจากจุดของ mesh คูณด้วยแสงของแผนที่และแสงตะเกียง กำแพงที่บังตัวละครจะโปร่งเป็นลายจุดรอบตัว
 Shader "Hollow Choir/Placeholder"
 {
     SubShader
@@ -15,6 +15,12 @@ Shader "Hollow Choir/Placeholder"
 
             // xyz = กลางตัวละคร, w = รัศมีของวงที่มองทะลุได้ (0 = ปิด)
             float4 _HollowPlayer;
+            // rgb = แสงรวมของแผนที่นี้ 1 = สว่างเต็มที่เหมือนกลางวัน
+            float4 _HollowLight;
+            // xyz = ตำแหน่งตะเกียง, w = สว่างออกไปกี่หน่วย (0 = ไม่มีตะเกียง)
+            float4 _HollowLantern;
+            // rgb = สีของแสงตะเกียง มาจาก camera.json
+            float4 _HollowLanternColor;
 
             struct appdata
             {
@@ -28,16 +34,20 @@ Shader "Hollow Choir/Placeholder"
                 fixed4 color : COLOR;
                 // xy = ระยะบนจอจากตัวละคร, z = อยู่ใกล้กล้องกว่าตัวละครเท่าไร วัดตามพื้น
                 float3 offset : TEXCOORD0;
+                // 0 ถึง 1 = สว่างจากตะเกียงแค่ไหน
+                float lantern : TEXCOORD1;
             };
 
             v2f vert(appdata v)
             {
                 v2f o;
-                float3 fromPlayer = mul(unity_ObjectToWorld, v.vertex).xyz - _HollowPlayer.xyz;
+                float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                float3 fromPlayer = world - _HollowPlayer.xyz;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.color = v.color;
                 o.offset.xy = mul((float3x3)UNITY_MATRIX_V, fromPlayer).xy;
                 o.offset.z = dot(fromPlayer.xz, normalize(UNITY_MATRIX_V[2].xz));
+                o.lantern = _HollowLantern.w <= 0 ? 0 : saturate(1 - length(world - _HollowLantern.xyz) / _HollowLantern.w);
                 return o;
             }
 
@@ -56,7 +66,9 @@ Shader "Hollow Choir/Placeholder"
                 uint2 pixel = (uint2)i.pos.xy % 4;
                 clip(Dither[pixel.y * 4 + pixel.x] / 16 - hidden);
 
-                fixed3 color = i.color.rgb;
+                // แสงของแผนที่ บวกแสงอุ่นของตะเกียงรอบตัวผู้เล่น
+                float3 light = saturate(_HollowLight.rgb + i.lantern * _HollowLanternColor.rgb);
+                fixed3 color = i.color.rgb * light;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 color = GammaToLinearSpace(color);
                 #endif

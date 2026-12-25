@@ -7,6 +7,8 @@ namespace HollowChoir.Game
     sealed class PlaySession
     {
         public readonly Camera Camera;
+        /// <summary>มุมกล้องและการตามผู้เล่น จาก camera.json ใช้ร่วมกันทั้งสองแผนที่</summary>
+        public readonly GameCamera Iso;
         /// <summary>ครึ่งหนึ่งของความสูงจอ หน่วยเป็นช่อง</summary>
         public readonly float CameraSize;
         /// <summary>ทำงานได้ไกลจากตัวละครกี่ช่อง</summary>
@@ -18,9 +20,10 @@ namespace HollowChoir.Game
         /// <summary>ข้อความล่าสุดที่แสดงให้ผู้เล่นเห็น</summary>
         public string Message = "";
 
-        public PlaySession(Camera camera, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        public PlaySession(Camera camera, GameCamera iso, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
         {
             Camera = camera;
+            Iso = iso;
             CameraSize = cameraSize;
             Reach = reach;
             Clock = clock;
@@ -43,6 +46,10 @@ namespace HollowChoir.Game
     abstract class PlayMap
     {
         protected static readonly int PlayerProperty = Shader.PropertyToID("_HollowPlayer");
+        /// <summary>xyz = ตำแหน่งตะเกียง w = รัศมีเป็นช่อง 0 = ไม่มีตะเกียง</summary>
+        protected static readonly int LanternProperty = Shader.PropertyToID("_HollowLantern");
+        /// <summary>rgb = สีของแสงตะเกียง</summary>
+        protected static readonly int LanternColorProperty = Shader.PropertyToID("_HollowLanternColor");
         protected static readonly int LightProperty = Shader.PropertyToID("_HollowLight");
 
         readonly GameObject _root;
@@ -100,6 +107,14 @@ namespace HollowChoir.Game
         public abstract bool IsNear(string block);
 
         public abstract bool IsBlocked(int x, int y);
+
+        /// <summary>วางตะเกียงที่ตำแหน่งนี้ รัศมี 0 = ดับ สีมาจาก camera.json</summary>
+        protected void SetLantern(Vector3 position, float radius)
+        {
+            CameraConfig.Lantern lantern = Session.Iso.Config.lantern;
+            Shader.SetGlobalVector(LanternProperty, new Vector4(position.x, position.y, position.z, radius));
+            Shader.SetGlobalVector(LanternColorProperty, new Vector4(lantern.red, lantern.green, lantern.blue, 1));
+        }
 
         protected void SetTarget(Vector2Int? tile)
         {
