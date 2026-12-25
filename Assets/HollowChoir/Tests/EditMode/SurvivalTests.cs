@@ -66,6 +66,14 @@ namespace HollowChoir.Tests
             return new SurvivalConfig.Mode { id = id, name = id, text = id, lethal = lethal, reviveByFriend = revive, loseItemsOnDeath = lose };
         }
 
+        /// <summary>ทุกระบบเอาตัวรอดของโลกทดสอบ ใช้ Tiny config ที่Validate ผ่านอยู่แล้ว</summary>
+        public static HollowChoir.Survival.SurvivalState State(string mode = null, long seed = 20261223)
+        {
+            var survival = new HollowChoir.Survival.SurvivalState(Tiny(), seed);
+            if (mode != null) Assert.That(survival.Vitals.LoadMode(mode), Is.True, "no mode " + mode);
+            return survival;
+        }
+
         public static SurvivalConfig Tiny()
         {
             var config = new SurvivalConfig

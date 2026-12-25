@@ -40,6 +40,8 @@ namespace HollowChoir.World
             public float seconds;
             public string item;
             public int cost;
+            /// <summary>false = ผู้เล่นวางเองไม่ได้ มีแต่ระบบที่เป็นคนวาง เช่นหินถล่มจากโพรง</summary>
+            public bool buildable = true;
         }
 
         const int MaxBlocks = 250;
@@ -72,6 +74,7 @@ namespace HollowChoir.World
             }
 
             if (blocks.Length > MaxBlocks) problems.Add("blocks must have at most " + MaxBlocks + " entries");
+            if (blocks.All(block => !block.buildable)) problems.Add("blocks: at least one must be buildable");
             foreach (Block block in blocks)
             {
                 string key = "blocks." + block.id;

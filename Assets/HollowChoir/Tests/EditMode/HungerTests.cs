@@ -367,7 +367,7 @@ namespace HollowChoir.Tests
             Assert.That(problems, Does.Contain("hunger.foods: every entry needs an item"));
             Assert.That(problems.Any(problem => problem.Contains("turnip.hunger must be more than 0")), Is.True);
             Assert.That(problems, Does.Contain("hunger.foods: an item may only be listed once"));
-            Assert.That(problems, Does.Contain("modes.hungerRate must be 0 to 5"));
+            Assert.That(problems, Does.Contain("modes.normal.hungerRate must be 0 to 5"));
         }
 
         [Test]

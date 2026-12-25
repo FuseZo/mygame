@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HollowChoir.Logging;
 using HollowChoir.World;
@@ -18,6 +19,8 @@ namespace HollowChoir.Game
         const float SeeThroughRadius = 1.5f;
         /// <summary>บันไดอยู่ริมด้านหลังของช่อง ตัวละครที่ยืนกลางช่องจึงบังบันได ไม่ใช่กลับกัน</summary>
         const float LadderPosition = 0.95f;
+        /// <summary>หากว้างจากตัวผู้เล่นกี่ช่องจึงหยุดหาฝั่ง หัวข้อ 9 ขั้น D</summary>
+        const int ShoreSearch = 8;
         /// <summary>ครึ่งช่องบนจอเท่ากับ 16 พิกเซลของภาพ</summary>
         const float SpriteScale = 0.70710678f;
 
@@ -42,18 +45,79 @@ namespace HollowChoir.Game
         public override string Help => "WASD: walk     Hold left click: dig     Right click: build";
 
         public override string Choices => "Tool: " + Session.Crafting.BestTool(Session.Items).id
-            + "\nBuild: " + string.Join("  ", _ground.Config.blocks.Select((block, i) => (i == _block ? "> " : "   ") + (i + 1) + " " + block.id + " (" + block.cost + " " + block.item + ")"));
+            + "\nBuild: " + string.Join("  ", _buildable.Select((index, i) => (index == _block ? "> " : "   ") + (i + 1) + " " + _ground.Config.blocks[index].id + " (" + _ground.Config.blocks[index].cost + " " + _ground.Config.blocks[index].item + ")"));
 
-        public override int ChoiceCount => _ground.Config.blocks.Length;
+        /// <summary>ลำดับใน digging.json ของของที่ผู้เล่นวางได้เอง หินถล่มจากโพรงจึงไม่อยู่ในรายการ</summary>
+        readonly int[] _buildable;
+
+        public override int ChoiceCount => _buildable.Length;
 
         public override string Details => "Way up: " + Mathf.FloorToInt(TileMovement.DistanceToTile(Player.X, Player.Y, 0, 0)) + " tiles away, at (0, 0)"
             + "\nPlayer " + Describe(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)) + "  chunk " + PlayerChunk
             + "\nMouse  " + (Target is Vector2Int target ? Describe(target.x, target.y) + (TargetInReach ? "" : "  (too far)") : "-")
-            + "\nChunks loaded " + _view.LoadedCount;
+            + "\nChunks loaded " + _view.LoadedCount
+            + "\nLight " + LightOnPlayer.ToString("0.00") + " (place " + PlaceLightAtDepth.ToString("0.00") + ")  depth " + Depth.ToString("0.00")
+            + "\nLamp " + (Session.LocalLamp == null ? "-" : ((int)Mathf.Round(Session.LocalLamp.Fraction * 100)) + "%")
+            + "  dread " + (Session.LocalDarkness == null ? "-" : ((int)Mathf.Round(Session.LocalDarkness.Dread)).ToString())
+            + "  air " + (Session.LocalBreath == null ? "-" : ((int)Mathf.Round(Session.LocalBreath.Air)) + "s");
 
         public override UseKind UseHere => TileMovement.DistanceToTile(Player.X, Player.Y, 0, 0) <= 1 ? UseKind.GoUp : UseKind.None;
 
         public override ChunkCoord PlayerChunk => ChunkCoord.Containing(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y), _ground.World.Config.chunkSize);
+
+        /// <summary>ใต้ดินมีแต่แสงจาก camera.json เท่านั้น หัวข้อ 9</summary>
+        public override float PlaceLight
+        {
+            get
+            {
+                CameraConfig.Light dark = Session.Iso.Config.underground;
+                return (dark.red + dark.green + dark.blue) / 3f;
+            }
+        }
+
+        /// <summary>ยิ่งไกลจุดกลางยิ่งลึก ตามเขตใน underground.json หัวข้อ 8</summary>
+        public override float Depth
+        {
+            get
+            {
+                float radius = _ground.World.Config.worldRadius;
+                return radius <= 0 ? 0 : Mathf.Clamp01(TileMovement.DistanceToTile(Player.X, Player.Y, 0, 0) / radius);
+            }
+        }
+
+        public override bool InWater
+        {
+            get
+            {
+                return _view.TryGetTile(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y), out GroundTile tile) && tile.Macro.Terrain == TerrainKind.Water;
+            }
+        }
+
+        /// <summary>ล้มในน้ำ: น้ำพัดกลับขึ้นช่องแห้งที่ใกล้ที่สุด หัวข้อ 9 ขั้น D</summary>
+        public override bool RescueFromWater()
+        {
+            int px = Mathf.FloorToInt(Player.X), py = Mathf.FloorToInt(Player.Y);
+            for (int ring = 1; ring <= ShoreSearch; ring++)
+            {
+                for (int dy = -ring; dy <= ring; dy++)
+                {
+                    for (int dx = -ring; dx <= ring; dx++)
+                    {
+                        if (Mathf.Abs(dx) != ring && Mathf.Abs(dy) != ring) continue; // ดูเฉพาะขอบวง
+                        int x = px + dx, y = py + dy;
+                        if (!_view.TryGetTile(x, y, out GroundTile tile) || !tile.Walkable) continue;
+                        Log.Info("The water pushed the player ashore", new { from = Describe(px, py), to = Describe(x, y), ring }, PlayerChunk);
+                        Player.X = x + 0.5f;
+                        Player.Y = y + 0.5f;
+                        _snapCamera = true;
+                        return true;
+                    }
+                }
+            }
+
+            Log.Warn("No dry tile found within the search", new { at = Describe(px, py), ShoreSearch }, null, PlayerChunk);
+            return false;
+        }
 
         Quaternion SpriteRotation => Quaternion.Euler(0, Session.Iso.Config.yaw, 0);
 
@@ -64,6 +128,8 @@ namespace HollowChoir.Game
             : base(session, "Underground", parent)
         {
             _ground = ground;
+            _buildable = Enumerable.Range(0, ground.Config.blocks.Length).Where(i => ground.Config.blocks[i].buildable).ToArray();
+            _block = _buildable.Length > 0 ? _buildable[0] : 0;
             _view = new UndergroundView(ground, loadRadius, blocks, Root);
             _outlineNear = PlaceholderMeshes.TargetOutline(true).ToMesh("Target in reach");
             _outlineFar = PlaceholderMeshes.TargetOutline(false).ToMesh("Target too far");
@@ -82,12 +148,8 @@ namespace HollowChoir.Game
             _positionChecked = false;
             _snapCamera = true;
             _digging = null;
-            CameraConfig.Light dark = Session.Iso.Config.underground;
-            CameraConfig.Lantern lantern = Session.Iso.Config.lantern;
-            Session.Camera.backgroundColor = new Color32(12, 11, 16, 255);
-            // ใต้ดินมืด และสว่างเฉพาะรอบตะเกียงที่ผู้เล่นถือ
-            Shader.SetGlobalVector(LightProperty, new Vector4(dark.red, dark.green, dark.blue, 1));
-            SetLantern(new Vector3(Player.X, LanternHeight, Player.Y), lantern.radius);
+            Session.Camera.backgroundColor = new Color32(6, 6, 10, 255);
+            PlaceLightAndLantern(new Vector3(Player.X, 0, Player.Y));
         }
 
         public override void Update()
@@ -116,15 +178,40 @@ namespace HollowChoir.Game
             var feet = new Vector3(Player.X, 0, Player.Y);
             Player.Place(feet, SpriteRotation, SpriteSize);
 
-            Vector3 target = feet + Vector3.up * PlayerCenterHeight;
+            Vector3 target = feet + Vector3.up * PlayerCenterHeight + DreadShake();
             Quaternion rotation = Session.Iso.Rotation;
             Session.Camera.orthographicSize = Session.CameraSize;
             Session.Camera.transform.SetPositionAndRotation(CameraCenter(target) - rotation * Vector3.forward * CameraDistance, rotation);
             Shader.SetGlobalVector(PlayerProperty, new Vector4(target.x, target.y, target.z, SeeThroughRadius));
-            SetLantern(new Vector3(feet.x, LanternHeight, feet.z), Session.Iso.Config.lantern.radius);
+            PlaceLightAndLantern(feet);
         }
 
         /// <summary>กล้องตามผู้เล่นแบบหน่วง แต่ตอนเพิ่งลงมาหรือเซฟย้ายที่ต้องอยู่ที่ตัวละครทันที</summary>
+        /// <summary>หัวข้อ 9 ขั้น C+D: ใต้ดินมืดลงตามความลึก และดับจริงเมื่อเชื้อเพลิงหมด</summary>
+        void PlaceLightAndLantern(Vector3 feet)
+        {
+            CameraConfig.Light dark = Session.Iso.Config.underground;
+            float scale = PlaceLight <= 0 ? 0 : AmbientToDraw / PlaceLight;
+            Color tint = new Color(dark.red * scale, dark.green * scale, dark.blue * scale);
+            HollowChoir.Survival.Darkness.PlayerDarkness dread = Session.LocalDarkness;
+            if (dread != null && dread.Shake > 0)
+                tint = Color.Lerp(tint, new Color(tint.b * 0.8f, tint.r * 0.7f, tint.b * 1.1f), dread.Shake * 0.5f);
+
+            Shader.SetGlobalVector(LightProperty, new Vector4(tint.r, tint.g, tint.b, 1));
+            SetLantern(new Vector3(feet.x, LanternHeight, feet.z), LanternRadius(Session.Iso.Config.lantern.radius));
+        }
+
+        /// <summary>ความระแวงทำให้ภาพสั่น (หัวข้อ 9 ขั้น D: มีผลต่อการรับรู้เท่านั้น)</summary>
+        Vector3 DreadShake()
+        {
+            HollowChoir.Survival.Darkness.PlayerDarkness dread = Session.LocalDarkness;
+            if (dread == null || dread.Shake <= 0) return Vector3.zero;
+
+            float amount = dread.Shake * 0.06f;
+            return new Vector3(Mathf.Sin(Time.time * 9) * amount, Mathf.Sin(Time.time * 13) * amount * 0.7f, 0);
+        }
+
+
         Vector3 CameraCenter(Vector3 target)
         {
             if (!_snapCamera) return Session.Iso.Follow(target, Time.deltaTime);
@@ -197,12 +284,59 @@ namespace HollowChoir.Game
             _progress.localScale = new Vector3(done, 1, done);
             if (done < 1) return;
 
-            _view.Refresh(_ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items));
+            List<(int x, int y)> changed = _ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items);
+            int amount = rule.amount;
             HollowChoir.Progression.Skills.XpResult xp = Session.Award("dig:" + rule.id, PlayerChunk);
-            int extra = xp.Known && Session.RollsExtra(xp.Path) ? ExtraItem(rule.item) : 0;
-            Session.Message = "+" + (rule.amount + extra) + " " + rule.item;
+            if (xp.Known && Session.RollsExtra(xp.Path)) amount += ExtraItem(rule.item);
+            Session.Message = "+" + amount + " " + rule.item;
+
+            _view.Refresh(CollapseIfNeeded(tile, changed));
             _digging = null;
         }
+
+        /// <summary>
+        /// โพรงถล่ม หัวข้อ 4 และ 9 ขั้น D: การขุดช่องที่รอบข้างโล่งหมดคือความเสี่ยง
+        /// ครั้งแรกได้แค่เสียงร้าว ถ้าขุดต่อใกล้ ๆ เดิม หินจะพังทลายลงมาปิดทางและทำร้ายผู้เล่น
+        /// </summary>
+        List<(int x, int y)> CollapseIfNeeded(Vector2Int dug, List<(int x, int y)> changed)
+        {
+            HollowChoir.Survival.SurvivalState survival = Session.Survival;
+            if (survival == null) return changed;
+
+            HollowChoir.Survival.CaveIn.Outcome outcome = survival.CaveIn.Check(dug.x, dug.y, Depth, IsOpenTile, (Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)));
+            if (outcome.Kind == HollowChoir.Survival.CaveIn.CaveInKind.Warning)
+            {
+                Session.Message = "You hear cracking above you. Digging here again is a bad idea";
+                return changed;
+            }
+
+            if (!outcome.IsCollapse) return changed;
+
+            List<(int x, int y)> rubble = _ground.Collapse(outcome.Rubble, survival.Config.caveIn.block, Session.Items);
+            float distance = TileMovement.DistanceToTile(Player.X, Player.Y, outcome.At.x, outcome.At.y);
+            if (distance > survival.Config.caveIn.hitDistance)
+            {
+                Session.Message = "The ceiling came down further away";
+                return Merge(changed, rubble);
+            }
+
+            HollowChoir.Survival.Vitals.Harm harm = Session.Local.Hurt(survival.Config.caveIn.damage, "cave-in", PlayerChunk);
+            Session.Message = harm.Downed ? "The ceiling came down and you blacked out" : "Buried: -" + survival.Config.caveIn.damage + " health";
+            return Merge(changed, rubble);
+        }
+
+        /// <summary>ช่องที่หินถล่มทับต้องถูกวาดใหม่เป็นลำดับสุดท้าย</summary>
+        static List<(int x, int y)> Merge(List<(int x, int y)> changed, List<(int x, int y)> rubble)
+        {
+            return changed.Where(entry => !rubble.Contains(entry)).Concat(rubble).ToList();
+        }
+
+        /// <summary>ช่องนี้ว่างเดินได้อยู่แล้วหรือยัง ใช้ดูว่าโพรงมีอะไรค้ำ</summary>
+        bool IsOpenTile(int x, int y)
+        {
+            return _view.TryGetTile(x, y, out GroundTile tile) && tile.Walkable;
+        }
+
 
         /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น</summary>
         int ExtraItem(string item)
@@ -213,7 +347,7 @@ namespace HollowChoir.Game
 
         public override void Choose(int choice)
         {
-            _block = choice;
+            _block = _buildable[choice];
             PlayerLog.Received("choose block", new { _ground.Config.blocks[choice].id }, PlayerChunk);
         }
 
@@ -263,10 +397,16 @@ namespace HollowChoir.Game
                 + "  " + _ground.World.Config.zones[macro.Zone].id + " / " + _ground.World.Config.biomes[macro.Biome].id;
         }
 
-        /// <summary>chunk ที่ยังโหลดไม่เสร็จถือว่าเดินเข้าไม่ได้</summary>
+        /// <summary>chunk ที่ยังโหลดไม่เสร็จถือว่าเดินเข้าไม่ได้ ช่องน้ำว่ายเข้าได้แต่จะหมดลม หัวข้อ 9 ขั้น D</summary>
         public override bool IsBlocked(int x, int y)
         {
-            return !_view.TryGetTile(x, y, out GroundTile tile) || !tile.Walkable;
+            return !_view.TryGetTile(x, y, out GroundTile tile) || !(tile.Walkable || CanSwim(tile));
+        }
+
+        /// <summary>ว่ายได้เฉพาะเมื่อระบบลมเปิดอยู่ใน survival.json</summary>
+        bool CanSwim(GroundTile tile)
+        {
+            return tile.Macro.Terrain == TerrainKind.Water && Session.Survival != null && Session.Survival.Config.breath.maxSeconds > 0;
         }
 
         float HeightAt(int x, int y)

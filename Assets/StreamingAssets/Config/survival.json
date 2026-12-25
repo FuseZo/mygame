@@ -12,41 +12,103 @@
     "fedXpBonus": 0.25,
     "sleepHeal": 25,
     "foods": [
-      { "item": "turnip", "hunger": 22 },
-      { "item": "wheat", "hunger": 14 },
-      { "item": "pumpkin", "hunger": 30 },
-      { "item": "mushroom", "hunger": 16 },
-      { "item": "mushroom_soup", "hunger": 45, "fed": true },
-      { "item": "roast_veg", "hunger": 60, "fed": true }
+      {
+        "item": "turnip",
+        "hunger": 22
+      },
+      {
+        "item": "wheat",
+        "hunger": 14
+      },
+      {
+        "item": "pumpkin",
+        "hunger": 30
+      },
+      {
+        "item": "mushroom",
+        "hunger": 16
+      },
+      {
+        "item": "mushroom_soup",
+        "hunger": 45,
+        "fed": true
+      },
+      {
+        "item": "roast_veg",
+        "hunger": 60,
+        "fed": true
+      }
     ]
+  },
+  "lamp": {
+    "max": 100,
+    "burnPerMinute": 12,
+    "oilItem": "lamp_oil",
+    "oilFuel": 45,
+    "lowFraction": 0.25,
+    "diesAtFraction": 0.02
+  },
+  "darkness": {
+    "lightSafe": 0.5,
+    "graceSeconds": 25,
+    "damagePerSecond": 1.2,
+    "blackout": 0.07,
+    "deepFactor": 0.25
+  },
+  "dread": {
+    "max": 100,
+    "perMinute": 9,
+    "calmPerMinute": 14,
+    "shakeFraction": 0.45,
+    "whisperFraction": 0.7,
+    "dimFraction": 0.88,
+    "xpPenalty": 0
+  },
+  "breath": {
+    "maxSeconds": 18,
+    "damagePerSecond": 4,
+    "refillSeconds": 2,
+    "swimSpeed": 0.55
+  },
+  "caveIn": {
+    "unsupportedNeeded": 3,
+    "chance": 0.35,
+    "deepChance": 0.8,
+    "damage": 12,
+    "rubble": 3,
+    "hitDistance": 1.6,
+    "block": "rubble"
   },
   "modes": [
     {
       "id": "relaxed",
       "name": "ผ่อนคลาย",
-      "text": "เลือดหมดแล้วแค่หมดแรง ไม่ตาย ไม่เสียอะไร เหมาะกับคนอยากทำฟาร์มและดูเรื่อง",
+      "text": "เลือดหมดแล้วแค่หมดแรง ไม่ตาย ไม่เสียของ ไม่หิว และความมืดไม่ทำร้าย เหมาะกับคนอยากทำฟาร์มและดูเรื่อง",
       "lethal": false,
       "reviveByFriend": true,
       "loseItemsOnDeath": 0,
-      "hungerRate": 0
+      "hungerRate": 0.0,
+      "darkRate": 0.0
     },
     {
       "id": "normal",
       "name": "ปกติ",
-      "text": "ตายได้ หิวช้า กลับไปเกิดที่ฐานหน้าบ้าน ของในกระเป๋าอยู่ครบ เพื่อนปลุกให้ลุกได้",
+      "text": "ตายได้ หิวช้า ตะเกียงมีเชื้อเพลิงต้องเติม ความมืดจัดและการจมน้ำทำร้ายได้ กลับไปเกิดที่ฐานหน้าบ้าน ของในกระเป๋าอยู่ครบ เพื่อนปลุกให้ลุกได้",
       "lethal": true,
       "reviveByFriend": true,
       "loseItemsOnDeath": 0,
-      "hungerRate": 1
+      "hungerRate": 1.0,
+      "darkRate": 1.0
     },
     {
       "id": "calling",
       "name": "เสียงเรียก",
-      "text": "ตายได้ หิวเร็วขึ้น และเสียงจะเอาของคืนหนึ่งอย่างทุกครั้งที่ตาย",
+      "text": "ตายได้ หิวเร็วขึ้น 1.6 เท่า ความมืดทำร้ายเร็วขึ้น 1.5 เท่า และเสียงจะเอาของคืนหนึ่งอย่างทุกครั้งที่ตาย",
       "lethal": true,
       "reviveByFriend": true,
       "loseItemsOnDeath": 1,
-      "hungerRate": 1.6
+      "hungerRate": 1.6,
+      "darkRate": 1.5
     }
   ]
 }

@@ -123,6 +123,21 @@
           "amount": 2
         }
       ]
+    },
+    {
+      "item": "lamp_oil",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "mushroom",
+          "amount": 3
+        },
+        {
+          "item": "stone",
+          "amount": 1
+        }
+      ]
     }
   ]
 }
