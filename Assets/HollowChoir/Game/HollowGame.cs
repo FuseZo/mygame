@@ -26,6 +26,10 @@ namespace HollowChoir.Game
         [Tooltip("ใต้ดินโหลดรอบตัวละครออกไปกี่ chunk")]
         [SerializeField, Range(1, 6)] int loadRadius = 2;
         [SerializeField] bool showInfo = true;
+        [Tooltip("โหมดความยากของโลกใหม่ เว้นว่าง = ใช้ defaultMode ใน survival.json เมื่อสร้างโลกแล้วจะเปลี่ยนไม่ได้")]
+        [SerializeField] string difficulty = "";
+        [Tooltip("ปุ่ม F9 ลดเลือดเท่ายนี้ ใช้ตอนทดสอบว่าแถบเลือดและการกลับฐานทำงาน")]
+        [SerializeField, Range(1, 100)] int testHitDamage = 25;
 
         PlaySession _session;
         SurfacePlay _surface;
@@ -40,6 +44,8 @@ namespace HollowChoir.Game
         bool _craftingOpen;
         bool _skillsOpen;
         HollowChoir.Progression.Skills _progress;
+        HollowChoir.Survival.Vitals _vitals;
+        int _downsSeen;
         string _bossGates = "";
         int _levelsSeen;
 
@@ -72,6 +78,7 @@ namespace HollowChoir.Game
             if (!TryLoad("HollowChoirPlaceholder", out Shader blocks) || !TryLoad("HollowChoirSprite", out Shader sprites) || !TryLoad(PixelArt.AtlasName, out Texture2D atlas)) return false;
             if (!CameraLoader.TryCreateCamera(out CameraConfig cameraConfig)) return false;
             if (!SkillLoader.TryCreateSkills(out _progress)) return false;
+            if (!SurvivalLoader.TryCreateVitals(out _vitals)) return false;
 
             Stopwatch watch = Stopwatch.StartNew();
             if (!UndergroundLoader.TryCreateGround(worldSeed, out _ground, out _mapVersion)) return false;
@@ -88,7 +95,7 @@ namespace HollowChoir.Game
             camera.farClipPlane = CameraRange;
             camera.clearFlags = CameraClearFlags.SolidColor;
             var spriteMaterial = new Material(sprites) { mainTexture = atlas };
-            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
+            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _vitals, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
             _surface = new SurfacePlay(_session, _farm, spriteMaterial, transform);
             _underground = new UndergroundPlay(_session, _ground, loadRadius, new Material(blocks), spriteMaterial, transform);
             _underground.SetVisible(false);
@@ -114,11 +121,17 @@ namespace HollowChoir.Game
         bool TryRestore(WorldClock clock, Inventory items, out WorldSave save)
         {
             if (!_saves.TryRead(worldSeed, out save)) return false;
-            if (save == null) return true;
+            if (save == null)
+            {
+                _vitals.UseMode(difficulty, out string modeProblem);
+                if (modeProblem != null) Log.Warn("Cannot use the difficulty from the Inspector", new { difficulty, keeping = _vitals.Mode.id, modeProblem });
+                return true;
+            }
 
             try
             {
-                save.Restore(_ground, _farm, clock, items, _progress);
+                save.Restore(_ground, _farm, clock, items, _progress, _vitals);
+                _vitals.LoadMode(save.mode);
             }
             catch (FormatException ex)
             {
@@ -144,7 +157,7 @@ namespace HollowChoir.Game
         {
             _nextSave = Time.time + AutosaveSeconds;
             PlayerBody player = _session.Player;
-            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress));
+            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress, _vitals));
         }
 
         void Update()
@@ -157,6 +170,7 @@ namespace HollowChoir.Game
             _map.Update();
             ReadKeys();
             CheckSkillChanges();
+            CheckVitals();
             if (Time.time >= _nextSave) Save();
         }
 
@@ -193,6 +207,12 @@ namespace HollowChoir.Game
             {
                 _craftingOpen = !_craftingOpen;
                 PlayerLog.Received("crafting list", new { open = _craftingOpen }, _map.PlayerChunk);
+            }
+
+            if (Input.GetKeyDown(KeyCode.F9))
+            {
+                PlayerLog.Received("test hit input", new { testHitDamage }, _map.PlayerChunk);
+                _session.Local.Hurt(testHitDamage, "test key", _map.PlayerChunk);
             }
 
             if (Input.GetKeyDown(KeyCode.K))
@@ -258,6 +278,20 @@ namespace HollowChoir.Game
             else _session.Message = problem;
         }
 
+        /// <summary>เลือดหมด = กลับฐานตามหัวข้อ 7.4 โหมดเสียงเรียกเสียของหนึ่งอย่าง</summary>
+        void CheckVitals()
+        {
+            HollowChoir.Survival.Vitals.PlayerVitals mine = _session.Local;
+            if (mine == null || mine.Downs == _downsSeen) return;
+            _downsSeen = mine.Downs;
+
+            string[] lost = mine.TakeItemsFromDeath(_session.Items, _map.PlayerChunk);
+            SurfaceBuilding home = _farm.Map.Home;
+            MoveTo(_surface, home.DoorX + 0.5f, home.DoorY + 0.5f);
+            mine.Recover(_surface.PlayerChunk, "at home");
+            _session.Message = "You wake up at home" + (lost.Length > 0 ? ", and the whisper took your " + lost[0] : "");
+        }
+
         /// <summary>เลเวลขึ้น = ต้องตรวจเงื่อนไขบอสใหม่ และ log ตามกฎระบบเกมข้อ 4</summary>
         void CheckSkillChanges()
         {
@@ -296,9 +330,27 @@ namespace HollowChoir.Game
 
         void OnGUI()
         {
+            DrawHealth();
             if (_craftingOpen) DrawRecipes();
             if (_skillsOpen) DrawSkills();
             if (showInfo) DrawInfo();
+        }
+
+        /// <summary>หัวข้อ 7.2: มุมซ้ายบนคือเลือดผู้เล่น แถบนี้จึงอยู่บนสุด และเลื่อนกล่องข้อมูลลง</summary>
+        void DrawHealth()
+        {
+            HollowChoir.Survival.Vitals.PlayerVitals mine = _session.Local;
+            if (mine == null) return;
+
+            const float width = 200;
+            GUI.Box(new Rect(8, 8, width + 16, 40), GUIContent.none);
+            GUI.Label(new Rect(16, 10, width, 16), "HP " + mine.Health + "/" + mine.MaxHealth + "     " + _vitals.Mode.name);
+
+            float fraction = Mathf.Clamp01(mine.Health / (float)mine.MaxHealth);
+            Color old = GUI.color;
+            GUI.color = mine.Down ? new Color(0.45f, 0.45f, 0.5f) : mine.IsLow ? new Color(0.78f, 0.22f, 0.2f) : new Color(0.3f, 0.7f, 0.32f);
+            GUI.Box(new Rect(16, 30, width * fraction, 12), GUIContent.none);
+            GUI.color = old;
         }
 
         void DrawSkills()

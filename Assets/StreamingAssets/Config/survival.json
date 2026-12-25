@@ -1,0 +1,32 @@
+{
+  "defaultMode": "normal",
+  "maxHealth": 100,
+  "reviveHealth": 40,
+  "lowHealthFraction": 0.3,
+  "modes": [
+    {
+      "id": "relaxed",
+      "name": "ผ่อนคลาย",
+      "text": "เลือดหมดแล้วแค่หมดแรง ไม่ตาย ไม่เสียอะไร เหมาะกับคนอยากทำฟาร์มและดูเรื่อง",
+      "lethal": false,
+      "reviveByFriend": true,
+      "loseItemsOnDeath": 0
+    },
+    {
+      "id": "normal",
+      "name": "ปกติ",
+      "text": "ตายได้ กลับไปเกิดที่ฐานหน้าบ้าน ของในกระเป๋าอยู่ครบ เพื่อนปลุกให้ลุกได้",
+      "lethal": true,
+      "reviveByFriend": true,
+      "loseItemsOnDeath": 0
+    },
+    {
+      "id": "calling",
+      "name": "เสียงเรียก",
+      "text": "ตายได้ และเสียงจะเอาของคืนหนึ่งอย่างทุกครั้งที่ตาย",
+      "lethal": true,
+      "reviveByFriend": true,
+      "loseItemsOnDeath": 1
+    }
+  ]
+}
