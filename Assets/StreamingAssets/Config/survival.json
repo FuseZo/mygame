@@ -3,6 +3,23 @@
   "maxHealth": 100,
   "reviveHealth": 40,
   "lowHealthFraction": 0.3,
+  "hunger": {
+    "max": 100,
+    "perMinute": 1.6,
+    "starveDamagePerSecond": 2,
+    "starveBelow": 0.1,
+    "fedMinutes": 5,
+    "fedXpBonus": 0.25,
+    "sleepHeal": 25,
+    "foods": [
+      { "item": "turnip", "hunger": 22 },
+      { "item": "wheat", "hunger": 14 },
+      { "item": "pumpkin", "hunger": 30 },
+      { "item": "mushroom", "hunger": 16 },
+      { "item": "mushroom_soup", "hunger": 45, "fed": true },
+      { "item": "roast_veg", "hunger": 60, "fed": true }
+    ]
+  },
   "modes": [
     {
       "id": "relaxed",
@@ -10,23 +27,26 @@
       "text": "เลือดหมดแล้วแค่หมดแรง ไม่ตาย ไม่เสียอะไร เหมาะกับคนอยากทำฟาร์มและดูเรื่อง",
       "lethal": false,
       "reviveByFriend": true,
-      "loseItemsOnDeath": 0
+      "loseItemsOnDeath": 0,
+      "hungerRate": 0
     },
     {
       "id": "normal",
       "name": "ปกติ",
-      "text": "ตายได้ กลับไปเกิดที่ฐานหน้าบ้าน ของในกระเป๋าอยู่ครบ เพื่อนปลุกให้ลุกได้",
+      "text": "ตายได้ หิวช้า กลับไปเกิดที่ฐานหน้าบ้าน ของในกระเป๋าอยู่ครบ เพื่อนปลุกให้ลุกได้",
       "lethal": true,
       "reviveByFriend": true,
-      "loseItemsOnDeath": 0
+      "loseItemsOnDeath": 0,
+      "hungerRate": 1
     },
     {
       "id": "calling",
       "name": "เสียงเรียก",
-      "text": "ตายได้ และเสียงจะเอาของคืนหนึ่งอย่างทุกครั้งที่ตาย",
+      "text": "ตายได้ หิวเร็วขึ้น และเสียงจะเอาของคืนหนึ่งอย่างทุกครั้งที่ตาย",
       "lethal": true,
       "reviveByFriend": true,
-      "loseItemsOnDeath": 1
+      "loseItemsOnDeath": 1,
+      "hungerRate": 1.6
     }
   ]
 }

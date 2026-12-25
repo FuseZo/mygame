@@ -1,112 +1,526 @@
 {
   "maxLevel": 20,
   "choiceEvery": 5,
-  "xpToLevel": [800, 1200, 1800, 2600, 3600, 4800, 6200, 7800, 9600, 11600, 13800, 16200, 18800, 21600, 24600, 27800, 31200, 34800, 38600],
+  "xpToLevel": [
+    800,
+    1200,
+    1800,
+    2600,
+    3600,
+    4800,
+    6200,
+    7800,
+    9600,
+    11600,
+    13800,
+    16200,
+    18800,
+    21600,
+    24600,
+    27800,
+    31200,
+    34800,
+    38600
+  ],
   "lines": [
     {
       "id": "combat",
       "name": "ต่อสู้",
       "paths": [
-        { "id": "melee", "name": "ประชิด" },
-        { "id": "ranged", "name": "ยิง" },
-        { "id": "sound", "name": "เครื่องเสียง" }
+        {
+          "id": "melee",
+          "name": "ประชิด"
+        },
+        {
+          "id": "ranged",
+          "name": "ยิง"
+        },
+        {
+          "id": "sound",
+          "name": "เครื่องเสียง"
+        }
       ]
     },
     {
       "id": "digging",
       "name": "ขุดสำรวจ",
       "paths": [
-        { "id": "stone", "name": "หิน" },
-        { "id": "ore", "name": "แร่" },
-        { "id": "salvage", "name": "กู้ซากสงคราม" }
+        {
+          "id": "stone",
+          "name": "หิน"
+        },
+        {
+          "id": "ore",
+          "name": "แร่"
+        },
+        {
+          "id": "salvage",
+          "name": "กู้ซากสงคราม"
+        }
       ]
     },
     {
       "id": "farming",
       "name": "ฟาร์ม",
       "paths": [
-        { "id": "crops", "name": "เพาะปลูก" },
-        { "id": "animals", "name": "สัตว์" },
-        { "id": "whisper_plants", "name": "พืชกระซิบ" }
+        {
+          "id": "crops",
+          "name": "เพาะปลูก"
+        },
+        {
+          "id": "animals",
+          "name": "สัตว์"
+        },
+        {
+          "id": "whisper_plants",
+          "name": "พืชกระซิบ"
+        }
       ]
     },
     {
       "id": "crafting",
       "name": "คราฟต์",
       "paths": [
-        { "id": "smith", "name": "ตีเหล็ก" },
-        { "id": "brew", "name": "ปรุงยาและอาหาร" },
-        { "id": "building", "name": "ก่อสร้าง" }
+        {
+          "id": "smith",
+          "name": "ตีเหล็ก"
+        },
+        {
+          "id": "brew",
+          "name": "ปรุงยาและอาหาร"
+        },
+        {
+          "id": "building",
+          "name": "ก่อสร้าง"
+        }
       ]
     }
   ],
   "awards": [
-    { "action": "dig:rock", "path": "stone", "xp": 3 },
-    { "action": "dig:copper", "path": "ore", "xp": 6 },
-    { "action": "dig:iron", "path": "ore", "xp": 9 },
-    { "action": "dig:echo_crystal", "path": "ore", "xp": 14 },
-    { "action": "dig:supply_crate", "path": "salvage", "xp": 10 },
-    { "action": "dig:tank_wreck", "path": "salvage", "xp": 26 },
-    { "action": "dig:sunken_bell", "path": "salvage", "xp": 18 },
-    { "action": "dig:hanging_house", "path": "salvage", "xp": 20 },
-    { "action": "dig:choir_statue", "path": "salvage", "xp": 12 },
-    { "action": "dig:giant_mushroom", "path": "salvage", "xp": 8 },
-    { "action": "dig:rift_eye", "path": "salvage", "xp": 40 },
-
-    { "action": "build:stone_wall", "path": "building", "xp": 4 },
-    { "action": "build:stone_path", "path": "building", "xp": 4 },
-    { "action": "build:workbench", "path": "building", "xp": 30 },
-
-    { "action": "craft:copper_pickaxe", "path": "smith", "xp": 250 },
-    { "action": "craft:iron_pickaxe", "path": "smith", "xp": 400 },
-    { "action": "craft:echo_pickaxe", "path": "smith", "xp": 650 },
-    { "action": "craft:hoe", "path": "smith", "xp": 220 },
-    { "action": "craft:watering_can", "path": "smith", "xp": 200 },
-    { "action": "craft", "path": "smith", "xp": 150 },
-
-    { "action": "farm:till", "path": "crops", "xp": 60 },
-    { "action": "farm:plant", "path": "crops", "xp": 120 },
-    { "action": "farm:water", "path": "crops", "xp": 30 },
-    { "action": "farm:harvest", "path": "crops", "xp": 300 },
-    { "action": "farm:wild", "path": "crops", "xp": 90 },
-
-    { "action": "kill", "path": "melee", "xp": 120 }
+    {
+      "action": "dig:rock",
+      "path": "stone",
+      "xp": 3
+    },
+    {
+      "action": "dig:copper",
+      "path": "ore",
+      "xp": 6
+    },
+    {
+      "action": "dig:iron",
+      "path": "ore",
+      "xp": 9
+    },
+    {
+      "action": "dig:echo_crystal",
+      "path": "ore",
+      "xp": 14
+    },
+    {
+      "action": "dig:supply_crate",
+      "path": "salvage",
+      "xp": 10
+    },
+    {
+      "action": "dig:tank_wreck",
+      "path": "salvage",
+      "xp": 26
+    },
+    {
+      "action": "dig:sunken_bell",
+      "path": "salvage",
+      "xp": 18
+    },
+    {
+      "action": "dig:hanging_house",
+      "path": "salvage",
+      "xp": 20
+    },
+    {
+      "action": "dig:choir_statue",
+      "path": "salvage",
+      "xp": 12
+    },
+    {
+      "action": "dig:giant_mushroom",
+      "path": "salvage",
+      "xp": 8
+    },
+    {
+      "action": "dig:rift_eye",
+      "path": "salvage",
+      "xp": 40
+    },
+    {
+      "action": "build:stone_wall",
+      "path": "building",
+      "xp": 4
+    },
+    {
+      "action": "build:stone_path",
+      "path": "building",
+      "xp": 4
+    },
+    {
+      "action": "build:workbench",
+      "path": "building",
+      "xp": 30
+    },
+    {
+      "action": "craft:copper_pickaxe",
+      "path": "smith",
+      "xp": 250
+    },
+    {
+      "action": "craft:iron_pickaxe",
+      "path": "smith",
+      "xp": 400
+    },
+    {
+      "action": "craft:echo_pickaxe",
+      "path": "smith",
+      "xp": 650
+    },
+    {
+      "action": "craft:hoe",
+      "path": "smith",
+      "xp": 220
+    },
+    {
+      "action": "craft:watering_can",
+      "path": "smith",
+      "xp": 200
+    },
+    {
+      "action": "craft",
+      "path": "smith",
+      "xp": 150
+    },
+    {
+      "action": "farm:till",
+      "path": "crops",
+      "xp": 60
+    },
+    {
+      "action": "farm:plant",
+      "path": "crops",
+      "xp": 120
+    },
+    {
+      "action": "farm:water",
+      "path": "crops",
+      "xp": 30
+    },
+    {
+      "action": "farm:harvest",
+      "path": "crops",
+      "xp": 300
+    },
+    {
+      "action": "farm:wild",
+      "path": "crops",
+      "xp": 90
+    },
+    {
+      "action": "kill",
+      "path": "melee",
+      "xp": 120
+    },
+    {
+      "action": "eat",
+      "path": "brew",
+      "xp": 60
+    },
+    {
+      "action": "craft:mushroom_soup",
+      "path": "brew",
+      "xp": 320
+    },
+    {
+      "action": "craft:roast_veg",
+      "path": "brew",
+      "xp": 380
+    }
   ],
   "abilities": [
-    { "id": "sharp_pick", "path": "stone", "level": 5, "name": "จอบคม", "effect": "dig_speed", "value": 0.2, "text": "ขุดเร็วขึ้น 20%" },
-    { "id": "careful_dig", "path": "stone", "level": 5, "name": "ขุดละเอียด", "effect": "extra_item_chance", "value": 0.25, "text": "25% ได้หินเพิ่มหนึ่งชิ้นทุกช่อง" },
-    { "id": "heavy_swing", "path": "stone", "level": 10, "name": "ทุบหนัก", "effect": "dig_speed", "value": 0.3, "text": "ขุดเร็วขึ้นอีก 30%" },
-    { "id": "stone_sifting", "path": "stone", "level": 10, "name": "ร่อนหิน", "effect": "extra_item_chance", "value": 0.3, "text": "โอกาสได้หินเพิ่มอีก 30%" },
-
-    { "id": "long_reach", "path": "ore", "level": 5, "name": "เอื้อมไกล", "effect": "reach_bonus", "value": 1, "text": "ขุดและวางได้ไกลขึ้นหนึ่งช่อง" },
-    { "id": "vein_sense", "path": "ore", "level": 5, "name": "สายแร่", "effect": "xp_bonus", "value": 0.5, "text": "xp ของสายแร่เพิ่ม 50%" },
-    { "id": "far_reach", "path": "ore", "level": 10, "name": "เอื้อมถึงขอบโพรง", "effect": "reach_bonus", "value": 1.5, "text": "ขุดและวางได้ไกลขึ้นอีกช่องครึ่ง" },
-    { "id": "echo_sense", "path": "ore", "level": 10, "name": "รู้สึกผลึก", "effect": "xp_bonus", "value": 0.75, "text": "xp ของสายแร่เพิ่มอีก 75%" },
-
-    { "id": "scavenger", "path": "salvage", "level": 5, "name": "นักกู้ซาก", "effect": "extra_item_chance", "value": 0.3, "text": "30% ได้ของจากซากสงครามเพิ่มหนึ่งชิ้น" },
-    { "id": "salvage_eyes", "path": "salvage", "level": 5, "name": "ตากว้าง", "effect": "xp_bonus", "value": 0.5, "text": "xp ของสายกู้ซากเพิ่ม 50%" },
-    { "id": "salvage_hands", "path": "salvage", "level": 10, "name": "มือไว", "effect": "extra_item_chance", "value": 0.4, "text": "โอกาสได้ของจากซากเพิ่มอีก 40%" },
-    { "id": "salvage_reader", "path": "salvage", "level": 10, "name": "อ่านซากออก", "effect": "xp_bonus", "value": 0.75, "text": "xp ของสายกู้ซากเพิ่มอีก 75%" },
-
-    { "id": "green_thumb", "path": "crops", "level": 5, "name": "มือเขียว", "effect": "extra_item_chance", "value": 0.3, "text": "30% เก็บเกี่ยวได้ผลเพิ่มหนึ่งชิ้น" },
-    { "id": "crop_sense", "path": "crops", "level": 5, "name": "รู้ใจไร่", "effect": "xp_bonus", "value": 0.5, "text": "xp ของสายเพาะปลูกเพิ่ม 50%" },
-    { "id": "full_harvest", "path": "crops", "level": 10, "name": "เก็บหมดไร่", "effect": "extra_item_chance", "value": 0.45, "text": "โอกาสเก็บได้ผลเพิ่มอีก 45%" },
-    { "id": "field_wisdom", "path": "crops", "level": 10, "name": "ปราชญ์ไร่", "effect": "xp_bonus", "value": 0.75, "text": "xp ของสายเพาะปลูกเพิ่มอีก 75%" },
-
-    { "id": "good_steel", "path": "smith", "level": 5, "name": "เหล็กดี", "effect": "extra_item_chance", "value": 0.25, "text": "25% คราฟต์ได้ของแถมหนึ่งชิ้น" },
-    { "id": "hammer_rhythm", "path": "smith", "level": 5, "name": "จังหวะค้อน", "effect": "xp_bonus", "value": 0.5, "text": "xp ของสายตีเหล็กเพิ่ม 50%" },
-    { "id": "master_smith", "path": "smith", "level": 10, "name": "ช่างเก่ง", "effect": "extra_item_chance", "value": 0.4, "text": "โอกาสคราฟต์ได้ของแถมอีก 40%" },
-    { "id": "iron_memory", "path": "smith", "level": 10, "name": "จำสูตรขึ้นใจ", "effect": "xp_bonus", "value": 0.75, "text": "xp ของสายตีเหล็กเพิ่มอีก 75%" },
-
-    { "id": "steady_wall", "path": "building", "level": 5, "name": "ก่อมั่นคง", "effect": "reach_bonus", "value": 1, "text": "วางกำแพงและโต๊ะงานไกลขึ้นหนึ่งช่อง" },
-    { "id": "plan_reader", "path": "building", "level": 5, "name": "อ่านแบบออก", "effect": "xp_bonus", "value": 0.5, "text": "xp ของสายก่อสร้างเพิ่ม 50%" },
-    { "id": "tower_hands", "path": "building", "level": 10, "name": "มือเร็ว", "effect": "reach_bonus", "value": 1.5, "text": "วางได้ไกลขึ้นอีกช่องครึ่ง" },
-    { "id": "site_master", "path": "building", "level": 10, "name": "หัวหน้างาน", "effect": "xp_bonus", "value": 0.75, "text": "xp ของสายก่อสร้างเพิ่มอีก 75%" }
+    {
+      "id": "sharp_pick",
+      "path": "stone",
+      "level": 5,
+      "name": "จอบคม",
+      "effect": "dig_speed",
+      "value": 0.2,
+      "text": "ขุดเร็วขึ้น 20%"
+    },
+    {
+      "id": "careful_dig",
+      "path": "stone",
+      "level": 5,
+      "name": "ขุดละเอียด",
+      "effect": "extra_item_chance",
+      "value": 0.25,
+      "text": "25% ได้หินเพิ่มหนึ่งชิ้นทุกช่อง"
+    },
+    {
+      "id": "heavy_swing",
+      "path": "stone",
+      "level": 10,
+      "name": "ทุบหนัก",
+      "effect": "dig_speed",
+      "value": 0.3,
+      "text": "ขุดเร็วขึ้นอีก 30%"
+    },
+    {
+      "id": "stone_sifting",
+      "path": "stone",
+      "level": 10,
+      "name": "ร่อนหิน",
+      "effect": "extra_item_chance",
+      "value": 0.3,
+      "text": "โอกาสได้หินเพิ่มอีก 30%"
+    },
+    {
+      "id": "long_reach",
+      "path": "ore",
+      "level": 5,
+      "name": "เอื้อมไกล",
+      "effect": "reach_bonus",
+      "value": 1,
+      "text": "ขุดและวางได้ไกลขึ้นหนึ่งช่อง"
+    },
+    {
+      "id": "vein_sense",
+      "path": "ore",
+      "level": 5,
+      "name": "สายแร่",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายแร่เพิ่ม 50%"
+    },
+    {
+      "id": "far_reach",
+      "path": "ore",
+      "level": 10,
+      "name": "เอื้อมถึงขอบโพรง",
+      "effect": "reach_bonus",
+      "value": 1.5,
+      "text": "ขุดและวางได้ไกลขึ้นอีกช่องครึ่ง"
+    },
+    {
+      "id": "echo_sense",
+      "path": "ore",
+      "level": 10,
+      "name": "รู้สึกผลึก",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายแร่เพิ่มอีก 75%"
+    },
+    {
+      "id": "scavenger",
+      "path": "salvage",
+      "level": 5,
+      "name": "นักกู้ซาก",
+      "effect": "extra_item_chance",
+      "value": 0.3,
+      "text": "30% ได้ของจากซากสงครามเพิ่มหนึ่งชิ้น"
+    },
+    {
+      "id": "salvage_eyes",
+      "path": "salvage",
+      "level": 5,
+      "name": "ตากว้าง",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายกู้ซากเพิ่ม 50%"
+    },
+    {
+      "id": "salvage_hands",
+      "path": "salvage",
+      "level": 10,
+      "name": "มือไว",
+      "effect": "extra_item_chance",
+      "value": 0.4,
+      "text": "โอกาสได้ของจากซากเพิ่มอีก 40%"
+    },
+    {
+      "id": "salvage_reader",
+      "path": "salvage",
+      "level": 10,
+      "name": "อ่านซากออก",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายกู้ซากเพิ่มอีก 75%"
+    },
+    {
+      "id": "green_thumb",
+      "path": "crops",
+      "level": 5,
+      "name": "มือเขียว",
+      "effect": "extra_item_chance",
+      "value": 0.3,
+      "text": "30% เก็บเกี่ยวได้ผลเพิ่มหนึ่งชิ้น"
+    },
+    {
+      "id": "crop_sense",
+      "path": "crops",
+      "level": 5,
+      "name": "รู้ใจไร่",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายเพาะปลูกเพิ่ม 50%"
+    },
+    {
+      "id": "full_harvest",
+      "path": "crops",
+      "level": 10,
+      "name": "เก็บหมดไร่",
+      "effect": "extra_item_chance",
+      "value": 0.45,
+      "text": "โอกาสเก็บได้ผลเพิ่มอีก 45%"
+    },
+    {
+      "id": "field_wisdom",
+      "path": "crops",
+      "level": 10,
+      "name": "ปราชญ์ไร่",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายเพาะปลูกเพิ่มอีก 75%"
+    },
+    {
+      "id": "good_steel",
+      "path": "smith",
+      "level": 5,
+      "name": "เหล็กดี",
+      "effect": "extra_item_chance",
+      "value": 0.25,
+      "text": "25% คราฟต์ได้ของแถมหนึ่งชิ้น"
+    },
+    {
+      "id": "hammer_rhythm",
+      "path": "smith",
+      "level": 5,
+      "name": "จังหวะค้อน",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายตีเหล็กเพิ่ม 50%"
+    },
+    {
+      "id": "master_smith",
+      "path": "smith",
+      "level": 10,
+      "name": "ช่างเก่ง",
+      "effect": "extra_item_chance",
+      "value": 0.4,
+      "text": "โอกาสคราฟต์ได้ของแถมอีก 40%"
+    },
+    {
+      "id": "iron_memory",
+      "path": "smith",
+      "level": 10,
+      "name": "จำสูตรขึ้นใจ",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายตีเหล็กเพิ่มอีก 75%"
+    },
+    {
+      "id": "steady_wall",
+      "path": "building",
+      "level": 5,
+      "name": "ก่อมั่นคง",
+      "effect": "reach_bonus",
+      "value": 1,
+      "text": "วางกำแพงและโต๊ะงานไกลขึ้นหนึ่งช่อง"
+    },
+    {
+      "id": "plan_reader",
+      "path": "building",
+      "level": 5,
+      "name": "อ่านแบบออก",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายก่อสร้างเพิ่ม 50%"
+    },
+    {
+      "id": "tower_hands",
+      "path": "building",
+      "level": 10,
+      "name": "มือเร็ว",
+      "effect": "reach_bonus",
+      "value": 1.5,
+      "text": "วางได้ไกลขึ้นอีกช่องครึ่ง"
+    },
+    {
+      "id": "site_master",
+      "path": "building",
+      "level": 10,
+      "name": "หัวหน้างาน",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายก่อสร้างเพิ่มอีก 75%"
+    },
+    {
+      "id": "field_kitchen",
+      "path": "brew",
+      "level": 5,
+      "name": "ครัวสนาม",
+      "effect": "extra_item_chance",
+      "value": 0.3,
+      "text": "30% ปรุงอาหารได้สองจาน"
+    },
+    {
+      "id": "spice_hand",
+      "path": "brew",
+      "level": 5,
+      "name": "มือปรุง",
+      "effect": "xp_bonus",
+      "value": 0.5,
+      "text": "xp ของสายปรุงยาและอาหารเพิ่ม 50%"
+    },
+    {
+      "id": "chef_hands",
+      "path": "brew",
+      "level": 10,
+      "name": "มือโปรครัว",
+      "effect": "extra_item_chance",
+      "value": 0.45,
+      "text": "โอกาสปรุงได้สองจานเพิ่มอีก 45%"
+    },
+    {
+      "id": "grand_recipe",
+      "path": "brew",
+      "level": 10,
+      "name": "สูตรเก่าแก่",
+      "effect": "xp_bonus",
+      "value": 0.75,
+      "text": "xp ของสายปรุงยาและอาหารเพิ่มอีก 75%"
+    }
   ],
   "bosses": [
-    { "id": "bell_slime", "line": "", "main": 0, "secondary": 0 },
-    { "id": "gate_warden", "line": "digging", "main": 5, "secondary": 3 },
-    { "id": "choir_conductor", "line": "digging", "main": 10, "secondary": 6 },
-    { "id": "the_answer", "line": "digging", "main": 15, "secondary": 10 }
+    {
+      "id": "bell_slime",
+      "line": "",
+      "main": 0,
+      "secondary": 0
+    },
+    {
+      "id": "gate_warden",
+      "line": "digging",
+      "main": 5,
+      "secondary": 3
+    },
+    {
+      "id": "choir_conductor",
+      "line": "digging",
+      "main": 10,
+      "secondary": 6
+    },
+    {
+      "id": "the_answer",
+      "line": "digging",
+      "main": 15,
+      "secondary": 10
+    }
   ]
 }

@@ -503,7 +503,7 @@ namespace HollowChoir.Tests
         public void ShippedFile_OffersTwoChoicesAtFiveLevels_ForEveryPathThatHasASystemYet()
         {
             SkillConfig config = Shipped();
-            foreach (string path in new[] { "stone", "ore", "salvage", "crops", "smith", "building" })
+            foreach (string path in new[] { "stone", "ore", "salvage", "crops", "smith", "building", "brew" })
                 foreach (int level in new[] { 5, 10 })
                 {
                     int offered = config.abilities.Count(ability => ability.path == path && ability.level == level);
@@ -511,7 +511,7 @@ namespace HollowChoir.Tests
                 }
 
             // สายที่ยังไม่มีระบบ (ต่อสู้ สัตว์ พืชกระซิบ ปรุงยา) ปล่อยไว้ว่าง ๆ ได้ แต่ห้ามมีตัวเลือกข้างเดียว
-            foreach (string path in new[] { "melee", "ranged", "sound", "animals", "whisper_plants", "brew" })
+            foreach (string path in new[] { "melee", "ranged", "sound", "animals", "whisper_plants" })
                 Assert.That(config.abilities.Count(ability => ability.path == path), Is.Zero, path + " has no system yet");
         }
 

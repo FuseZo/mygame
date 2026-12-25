@@ -41,14 +41,15 @@ namespace HollowChoir.Game
 
         /// <summary>สูตรและเครื่องมือจาก crafting.json</summary>
         /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว)</returns>
-        public static bool TryCreateCrafting(DiggingConfig digging, out Crafting crafting)
+        public static bool TryCreateCrafting(DiggingConfig digging, FarmingConfig farming, out Crafting crafting)
         {
             crafting = null;
             if (!TryRead("crafting.json", out CraftingConfig config)) return false;
 
             try
             {
-                crafting = new Crafting(config, digging);
+                // ของจากฟาร์มต้องนับว่าหามาได้ ไม่งั้นสูตรที่ทำจากพืชจะถูกปฏิเสธ
+                crafting = new Crafting(config, digging, farming);
                 return true;
             }
             catch (Exception ex)

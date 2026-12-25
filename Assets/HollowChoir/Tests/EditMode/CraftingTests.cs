@@ -47,7 +47,7 @@ namespace HollowChoir.Tests
         [Test]
         public void EachOre_NeedsTheToolOfTheTierBefore()
         {
-            var crafting = new Crafting(Config(), _ground.Config);
+            var crafting = new Crafting(Config(), _ground.Config, Crops());
             int TierOf(string id) => _ground.Config.dig.Single(dig => dig.id == id).tier;
 
             Assert.That(crafting.BestTool(_items).tier, Is.Zero);
@@ -63,7 +63,7 @@ namespace HollowChoir.Tests
         [Test]
         public void BestTool_IsUsed_WhateverOrderTheyWereMade()
         {
-            var crafting = new Crafting(Config(), _ground.Config);
+            var crafting = new Crafting(Config(), _ground.Config, Crops());
             _items.Add("iron_pickaxe", 1);
             _items.Add("copper_pickaxe", 1);
             Assert.That(crafting.BestTool(_items).id, Is.EqualTo("iron_pickaxe"));
@@ -95,10 +95,16 @@ namespace HollowChoir.Tests
             Assert.That(_ground.RuleFor(withIron.x, withIron.y, withIron.tile).tier, Is.EqualTo(1));
         }
 
+        /// <summary>สูตรใน crafting.json ใช้ผลผลิตจากฟาร์ม จึงต้องส่งกฎฟาร์มไปตรวจด้วย</summary>
+        static FarmingConfig Crops()
+        {
+            return SurfaceTests.Read<FarmingConfig>("farming.json");
+        }
+
         [Test]
         public void Crafting_TakesExactlyWhatTheRecipeSays()
         {
-            var crafting = new Crafting(Config(), _ground.Config);
+            var crafting = new Crafting(Config(), _ground.Config, Crops());
             GiveIngredients(crafting, "copper_pickaxe");
             _items.Add("copper", 2);
 
@@ -109,7 +115,7 @@ namespace HollowChoir.Tests
         [Test]
         public void Crafting_IsRefusedWithAReason_AndTakesNothing()
         {
-            var crafting = new Crafting(Config(), _ground.Config);
+            var crafting = new Crafting(Config(), _ground.Config, Crops());
             _items.Add("copper", 5);
 
             string Refused(bool nearStation = true)
