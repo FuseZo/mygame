@@ -46,6 +46,7 @@ namespace NUnit.Framework
         public Constraint LessThan(object expected) => Join(Is.LessThan(expected));
         public Constraint LessThanOrEqualTo(object expected) => Join(Is.LessThanOrEqualTo(expected));
         public Constraint Contain(object expected) => Join(Does.Contain(expected));
+        public Constraint Contains(object expected) => Join(Does.Contain(expected));
         public Constraint StartWith(string expected) => Join(Does.StartWith(expected));
         public Constraint EndWith(string expected) => Join(Does.EndWith(expected));
         public Constraint Empty => Join(Is.Empty);
@@ -276,8 +277,41 @@ namespace NUnit.Framework
         public override string Describe() => "all " + _inner.Describe();
     }
 
+    /// <summary>Assert.That(() =&gt; code(), Throws.TypeOf&lt;T&gt;()) แบบ NUnit ของจริง</summary>
+    public delegate object ActualValueDelegate();
+    public delegate void TestDelegate();
+
+    public static class Throws
+    {
+        public static Constraint TypeOf<T>() where T : Exception => new ThrowsConstraint(typeof(T));
+        public static Constraint Nothing => new ThrowsConstraint(null);
+    }
+
+    sealed class ThrowsConstraint : Constraint
+    {
+        readonly Type _type;
+        public ThrowsConstraint(Type type) { _type = type; }
+        public override bool Matches(object actual) => _type == null ? actual == null : _type.IsInstanceOfType(actual);
+        public override string Describe() => _type == null ? "no exception" : "an exception of type " + _type.Name;
+    }
+
     public static class Assert
     {
+        public static void That(TestDelegate code, Constraint constraint, string message = null)
+        {
+            That((ActualValueDelegate)(() => { code(); return null; }), constraint, message);
+        }
+
+        public static void That(ActualValueDelegate code, Constraint constraint, string message = null)
+        {
+            object actual = null;
+            try { code(); }
+            catch (Exception ex) { actual = ex; }
+            if (constraint.Matches(actual)) return;
+            throw new AssertionException((message == null ? "" : message + ": ") + "expected " + constraint.Describe()
+                + " but was " + (actual == null ? "no exception" : Is.Show(actual)));
+        }
+
         public static void That(object actual, Constraint constraint, string message = null)
         {
             if (constraint.Matches(actual)) return;

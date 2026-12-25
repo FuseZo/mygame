@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HollowChoir.Progression;
 
 namespace HollowChoir.World
 {
@@ -30,7 +31,10 @@ namespace HollowChoir.World
         }
 
         /// <summary>1 = ก่อนมีแผนที่บนดิน ยังอ่านได้ ผู้เล่นอยู่ใต้ดินและเริ่มที่วันแรก</summary>
-        public const int CurrentVersion = 2;
+        public const int BeforeSurface = 1;
+        /// <summary>2 = ก่อนมีเลเวลทักษะ ยังอ่านได้ ทุกคนเริ่มเลเวล 1</summary>
+        public const int BeforeSkills = 2;
+        public const int CurrentVersion = 3;
 
         public int version;
         public long worldSeed;
@@ -46,8 +50,10 @@ namespace HollowChoir.World
         public string[] blocks = new string[0];
         public Chunk[] chunks = new Chunk[0];
         public FarmSave farm = new FarmSave();
+        /// <summary>ทักษะแยกต่อผู้เล่น co-op จึงมีมากกว่าหนึ่งรายการ</summary>
+        public SkillsSave[] skills = new SkillsSave[0];
 
-        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY)
+        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY, Skills progress = null)
         {
             var chunks = new List<Chunk>();
             foreach (KeyValuePair<ChunkCoord, TileEdit[]> chunk in ground.Edits.Chunks.OrderBy(c => c.Key.Y).ThenBy(c => c.Key.X))
@@ -75,13 +81,14 @@ namespace HollowChoir.World
                 items = items.Items.Select(item => new Item { id = item.Key, count = item.Value }).ToArray(),
                 blocks = Array.ConvertAll(ground.Config.blocks, block => block.id),
                 chunks = chunks.ToArray(),
-                farm = farm.Save()
+                farm = farm.Save(),
+                skills = progress?.Save() ?? new SkillsSave[0]
             };
         }
 
         /// <summary>นำเซฟมาทับโลกที่ยังไม่มีการแก้ ตรวจทั้งหมดก่อน ถ้าใช้ไม่ได้จะไม่เปลี่ยนอะไรเลย</summary>
         /// <exception cref="FormatException">เซฟเสีย หรือไม่ใช่ของโลกนี้</exception>
-        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory)
+        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory, Skills progress = null)
         {
             int size = ground.World.Config.chunkSize;
             Require(version >= 1 && version <= CurrentVersion, "version " + version + " is not supported, this game reads versions 1 to " + CurrentVersion);
@@ -102,7 +109,10 @@ namespace HollowChoir.World
                     throw new FormatException("Cannot use this save: digging.json no longer has block '" + blocks[edit / 2 - 1] + "'");
             }
 
-            if (version == 1) farm = new FarmSave();
+            if (version <= BeforeSurface) farm = new FarmSave();
+            // เซฟก่อนมีทักษะ = ทุกคนเริ่มเลเวล 1 ไม่ต้องมีรายการในไฟล์
+            if (version <= BeforeSkills) progress?.Restore(0, new SkillsSave { player = 0 });
+            else foreach (SkillsSave record in skills ?? new SkillsSave[0]) progress?.Restore(record?.player ?? 0, record);
             farm.Check(fields);
 
             clock.Restore(minutes);

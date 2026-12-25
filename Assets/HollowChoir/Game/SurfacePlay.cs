@@ -124,6 +124,19 @@ namespace HollowChoir.Game
             PlaceLantern(feet);
         }
 
+        /// <summary>ชื่อกิจกรรมใน skills.json ของงานฟาร์มแต่ละแบบ</summary>
+        static string FarmAction(FarmJobKind kind)
+        {
+            switch (kind)
+            {
+                case FarmJobKind.Pick: return "farm:wild";
+                case FarmJobKind.Till: return "farm:till";
+                case FarmJobKind.Water: return "farm:water";
+                case FarmJobKind.Harvest: return "farm:harvest";
+                default: return "farm:none";
+            }
+        }
+
         /// <summary>ตอนเพิ่งมาถึงแผนที่นี้หรือเซฟย้ายที่ กล้องต้องอยู่ที่ตัวละครทันที ไม่ใช่ค่อย ๆ ไหลตามมา</summary>
         Vector3 SnapCamera(Vector3 feet)
         {
@@ -198,14 +211,24 @@ namespace HollowChoir.Game
                 return;
             }
 
+            Session.TrackTime(FarmAction(job.Kind), Time.deltaTime, PlayerChunk);
             _workSeconds += Time.deltaTime;
             float done = Mathf.Min(1, _workSeconds / job.Seconds);
             _progress.position = OnGround(tile, SurfaceView.MarkDepth + 1);
             _progress.localScale = new Vector3(done, done, 1);
             if (done < 1) return;
 
+            // ต้องอ่านก่อนเก็บเกี่ยว เพราะเก็บแล้วช่องจะว่าง
+            string crop = job.Kind == FarmJobKind.Harvest ? _farm.CropAt(tile.x, tile.y)?.id : null;
             Session.Message = _farm.Do(tile.x, tile.y, Session.Items);
             _view.Refresh(tile.x, tile.y);
+
+            HollowChoir.Progression.Skills.XpResult xp = Session.Award(FarmAction(job.Kind), PlayerChunk);
+            if (crop != null && xp.Known && Session.RollsExtra(xp.Path))
+            {
+                Session.Items.Add(crop, 1);
+                Session.Message += ", and one extra " + crop;
+            }
             _working = null;
         }
 
@@ -233,6 +256,7 @@ namespace HollowChoir.Game
             if (_farm.TryPlant(tile.x, tile.y, _crop, Session.Items, out string problem))
             {
                 _view.Refresh(tile.x, tile.y);
+                Session.Award("farm:plant", PlayerChunk);
                 Session.Message = "Planted " + crop;
             }
             else

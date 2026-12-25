@@ -1,3 +1,4 @@
+using System.Linq;
 using HollowChoir.World;
 using UnityEngine;
 
@@ -11,8 +12,12 @@ namespace HollowChoir.Game
         public readonly GameCamera Iso;
         /// <summary>ครึ่งหนึ่งของความสูงจอ หน่วยเป็นช่อง</summary>
         public readonly float CameraSize;
-        /// <summary>ทำงานได้ไกลจากตัวละครกี่ช่อง</summary>
-        public readonly float Reach;
+        /// <summary>ทำงานได้ไกลจากตัวละครกี่ช่อง รวมผลของความสามารถที่เลือกไว้</summary>
+        public float Reach => _baseReach + (Skills == null ? 0 : Skills.Of(LocalPlayer).ReachBonus());
+        /// <summary>เลเวลทักษะตามหัวข้อ 4 เก็บแยกต่อผู้เล่น co-op จึงเก่งคนละอย่างกันได้</summary>
+        public readonly HollowChoir.Progression.Skills Skills;
+        /// <summary>เครื่องนี้เล่นเป็นผู้เล่นหมายเลขไหน คนเดียวเสมอคือ 0</summary>
+        public const int LocalPlayer = 0;
         public readonly WorldClock Clock;
         public readonly Inventory Items;
         public readonly Crafting Crafting;
@@ -20,16 +25,67 @@ namespace HollowChoir.Game
         /// <summary>ข้อความล่าสุดที่แสดงให้ผู้เล่นเห็น</summary>
         public string Message = "";
 
-        public PlaySession(Camera camera, GameCamera iso, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        readonly float _baseReach;
+
+        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
         {
             Camera = camera;
+            Skills = skills;
             Iso = iso;
             CameraSize = cameraSize;
-            Reach = reach;
+            _baseReach = reach;
             Clock = clock;
             Items = items;
             Crafting = crafting;
             Player = player;
+        }
+
+        public HollowChoir.Progression.Skills.PlayerSkills Mine => Skills?.Of(LocalPlayer);
+
+        /// <summary>กี่ครั้งที่เลเวลขึ้น ใช้เป็นสัญญาณให้ไปตรวจเงื่อนไขบอสใหม่</summary>
+        public int LevelChanges { get; private set; }
+
+        /// <summary>เลเวลสูงสุดของทุกสาย เรียงตามที่กำหนดใน skills.json สำหรับแสดงมุมซ้ายบน</summary>
+        public string SkillSummary()
+        {
+            HollowChoir.Progression.Skills.PlayerSkills mine = Mine;
+            if (mine == null) return "";
+            return "Skills " + string.Join("  ", Skills.Config.lines.Select(line => line.name + " " + mine.HighestInLine(line.id)));
+        }
+
+        /// <summary>ให้ xp จากสิ่งที่ผู้เล่นเพิ่งทำ แล้วบอกข้อความถ้าเลเวลขึ้น</summary>
+        public HollowChoir.Progression.Skills.XpResult Award(string action, ChunkCoord chunk)
+        {
+            HollowChoir.Progression.Skills.PlayerSkills mine = Mine;
+            if (mine == null) return default;
+
+            HollowChoir.Progression.Skills.XpResult result = mine.Award(action, chunk);
+            if (result.LeveledUp)
+            {
+                LevelChanges++;
+                Message = "Level up: " + PathName(result.Path) + " " + result.LevelAfter;
+            }
+            return result;
+        }
+
+        /// <summary>นับเวลาที่ใช้กับสายหนึ่ง เก็บ log ไว้ปรับค่าใน skills.json</summary>
+        public void TrackTime(string action, float seconds, ChunkCoord chunk)
+        {
+            HollowChoir.Progression.SkillConfig.Award award = Skills?.AwardFor(action);
+            if (award != null) Mine?.Spend(award.path, seconds, chunk);
+        }
+
+        /// <summary>ความสามารถทำให้ได้ของเพิ่มหรือไม่ ใช้ผลของทางย่อยที่ xp เพิ่งมา</summary>
+        public bool RollsExtra(string pathId)
+        {
+            HollowChoir.Progression.Skills.PlayerSkills mine = Mine;
+            return mine != null && mine.Rolls(mine.ExtraItemChance(pathId));
+        }
+
+        public string PathName(string pathId)
+        {
+            HollowChoir.Progression.SkillConfig.Path path = Skills?.Config.AllPaths().FirstOrDefault(entry => entry.id == pathId);
+            return path == null ? pathId : path.name;
         }
     }
 
