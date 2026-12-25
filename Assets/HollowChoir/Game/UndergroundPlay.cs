@@ -306,7 +306,7 @@ namespace HollowChoir.Game
             HollowChoir.Survival.CaveIn.Outcome outcome = survival.CaveIn.Check(dug.x, dug.y, Depth, IsOpenTile, (Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)));
             if (outcome.Kind == HollowChoir.Survival.CaveIn.CaveInKind.Warning)
             {
-                Session.Message = "You hear cracking above you. Digging here again is a bad idea";
+                Session.Message = "You hear cracking above the new hole. Digging here again is a bad idea";
                 return changed;
             }
 
