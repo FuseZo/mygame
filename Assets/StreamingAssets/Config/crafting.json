@@ -1,14 +1,128 @@
 {
-    "tools": [
-        { "id": "copper_pickaxe", "tier": 1, "speed": 1.5 },
-        { "id": "iron_pickaxe", "tier": 2, "speed": 2.2 },
-        { "id": "echo_pickaxe", "tier": 3, "speed": 3.0 }
-    ],
-    "recipes": [
-        { "item": "copper_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "copper", "amount": 6 }, { "item": "stone", "amount": 4 } ] },
-        { "item": "iron_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "iron", "amount": 10 }, { "item": "copper", "amount": 4 } ] },
-        { "item": "echo_pickaxe", "amount": 1, "station": "workbench", "needs": [ { "item": "echo_crystal", "amount": 10 }, { "item": "iron", "amount": 6 } ] },
-        { "item": "hoe", "amount": 1, "unique": true, "station": "workbench", "needs": [ { "item": "copper", "amount": 2 }, { "item": "stone", "amount": 6 } ] },
-        { "item": "watering_can", "amount": 1, "unique": true, "station": "workbench", "needs": [ { "item": "copper", "amount": 5 } ] }
-    ]
+  "tools": [
+    {
+      "id": "copper_pickaxe",
+      "tier": 1,
+      "speed": 1.5
+    },
+    {
+      "id": "iron_pickaxe",
+      "tier": 2,
+      "speed": 2.2
+    },
+    {
+      "id": "echo_pickaxe",
+      "tier": 3,
+      "speed": 3.0
+    }
+  ],
+  "recipes": [
+    {
+      "item": "copper_pickaxe",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "copper",
+          "amount": 6
+        },
+        {
+          "item": "stone",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "item": "iron_pickaxe",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "iron",
+          "amount": 10
+        },
+        {
+          "item": "copper",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "item": "echo_pickaxe",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "echo_crystal",
+          "amount": 10
+        },
+        {
+          "item": "iron",
+          "amount": 6
+        }
+      ]
+    },
+    {
+      "item": "hoe",
+      "amount": 1,
+      "unique": true,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "copper",
+          "amount": 2
+        },
+        {
+          "item": "stone",
+          "amount": 6
+        }
+      ]
+    },
+    {
+      "item": "watering_can",
+      "amount": 1,
+      "unique": true,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "copper",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "item": "mushroom_soup",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "mushroom",
+          "amount": 3
+        },
+        {
+          "item": "stone",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "item": "roast_veg",
+      "amount": 1,
+      "station": "workbench",
+      "needs": [
+        {
+          "item": "turnip",
+          "amount": 1
+        },
+        {
+          "item": "pumpkin",
+          "amount": 1
+        },
+        {
+          "item": "stone",
+          "amount": 2
+        }
+      ]
+    }
+  ]
 }

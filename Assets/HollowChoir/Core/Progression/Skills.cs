@@ -144,7 +144,7 @@ namespace HollowChoir.Progression
             }
 
             /// <summary>ให้ xp จาก action หนึ่ง เช่น "dig:copper" แล้วกลับผลที่ UI ต้องแสดง</summary>
-            public XpResult Award(string action, ChunkCoord chunk)
+            public XpResult Award(string action, ChunkCoord chunk, float bonus = 1)
             {
                 SkillConfig.Award award = _owner.AwardFor(action);
                 if (award == null)
@@ -154,11 +154,11 @@ namespace HollowChoir.Progression
                 }
 
                 int before = Level(award.path);
-                int gained = (int)Math.Round(award.xp * XpBonus(award.path));
+                int gained = (int)Math.Max(1, Math.Round(award.xp * XpBonus(award.path) * bonus));
                 _xp[award.path] = Xp(award.path) + gained;
                 int after = Level(award.path);
 
-                Log.Info("xp", new { player = Player, action, path = award.path, gained, total = Xp(award.path), level = after }, chunk);
+                Log.Info("xp", new { player = Player, action, path = award.path, gained, bonus, total = Xp(award.path), level = after }, chunk);
                 if (after > before)
                 {
                     Log.Info("Level up", new { player = Player, path = award.path, from = before, to = after, xp = Xp(award.path) }, chunk);

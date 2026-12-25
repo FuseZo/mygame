@@ -46,7 +46,8 @@ namespace HollowChoir.World
 
         /// <summary>คืนรายการปัญหาทั้งหมด ว่าง = ใช้ได้</summary>
         /// <param name="digging">ต้องผ่าน DiggingConfig.Validate มาแล้ว</param>
-        public List<string> Validate(DiggingConfig digging)
+        /// <param name="farming">พืชที่ปลูกได้ นับเป็นของหามาได้เหมือนกัน ถ้าไม่ส่งมาจะคิดเฉพาะจากการขุด</param>
+        public List<string> Validate(DiggingConfig digging, FarmingConfig farming = null)
         {
             var problems = new List<string>();
             if (tools == null || tools.Any(tool => string.IsNullOrWhiteSpace(tool?.id))) problems.Add("tools: every entry needs an id");
@@ -72,12 +73,12 @@ namespace HollowChoir.World
                     problems.Add(key + ".needs lists the same item twice");
             }
 
-            if (problems.Count == 0) CheckNothingIsOutOfReach(digging, problems);
+            if (problems.Count == 0) CheckNothingIsOutOfReach(digging, farming, problems);
             return problems;
         }
 
         /// <summary>เริ่มจากมือเปล่า แล้วขุดและคราฟต์ไปเรื่อย ๆ จนไม่มีอะไรใหม่ ที่เหลือคือสิ่งที่ผู้เล่นไม่มีวันได้</summary>
-        void CheckNothingIsOutOfReach(DiggingConfig digging, List<string> problems)
+        void CheckNothingIsOutOfReach(DiggingConfig digging, FarmingConfig farming, List<string> problems)
         {
             var items = new HashSet<string>();
             int before;
@@ -86,6 +87,8 @@ namespace HollowChoir.World
                 before = items.Count;
                 int tier = TierOf(items);
                 items.UnionWith(digging.dig.Where(dig => dig.tier <= tier).Select(dig => dig.item));
+                if (farming != null)
+                    items.UnionWith(FarmItems(farming));
                 items.UnionWith(recipes.Where(recipe => CanMake(recipe, items, digging)).Select(recipe => recipe.item).ToArray());
             }
             while (items.Count > before);
@@ -100,6 +103,19 @@ namespace HollowChoir.World
         {
             return recipe.needs.All(need => items.Contains(need.item))
                 && (string.IsNullOrEmpty(recipe.station) || items.Contains(digging.blocks.First(block => block.id == recipe.station).item));
+        }
+
+        /// <summary>ของที่ได้จากฟาร์ม: ผลผลิต เมล็ด และพืชป่า</summary>
+        static IEnumerable<string> FarmItems(FarmingConfig farming)
+        {
+            foreach (FarmingConfig.Crop crop in farming.crops ?? new FarmingConfig.Crop[0])
+            {
+                if (crop == null) continue;
+                yield return crop.id;
+                if (!string.IsNullOrEmpty(crop.seed)) yield return crop.seed;
+            }
+            foreach (FarmingConfig.Wild plant in farming.wild ?? new FarmingConfig.Wild[0])
+                if (!string.IsNullOrEmpty(plant?.item)) yield return plant.item;
         }
 
         int TierOf(HashSet<string> items)

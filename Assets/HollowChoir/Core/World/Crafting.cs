@@ -14,10 +14,10 @@ namespace HollowChoir.World
         public CraftingConfig Config { get; }
 
         /// <exception cref="ArgumentException">crafting.json ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
-        public Crafting(CraftingConfig config, DiggingConfig digging)
+        public Crafting(CraftingConfig config, DiggingConfig digging, FarmingConfig farming = null)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
-            List<string> problems = config.Validate(digging);
+            List<string> problems = config.Validate(digging, farming);
             if (problems.Count > 0) throw new ArgumentException("Invalid crafting config: " + string.Join("; ", problems));
 
             Config = config;

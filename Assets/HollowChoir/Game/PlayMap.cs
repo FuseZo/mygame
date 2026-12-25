@@ -18,6 +18,8 @@ namespace HollowChoir.Game
         public readonly HollowChoir.Progression.Skills Skills;
         /// <summary>เลือดและความตายตามหัวข้อ 7.4 โหมดความยากเลือกตอนสร้างโลก</summary>
         public readonly HollowChoir.Survival.Vitals Vitals;
+        /// <summary>ความหิวตามหัวข้อ 9 กินแล้วอิ่มและเก็บ xp เร็วขึ้น</summary>
+        public readonly HollowChoir.Survival.Hunger Hunger;
         /// <summary>เครื่องนี้เล่นเป็นผู้เล่นหมายเลขไหน คนเดียวเสมอคือ 0</summary>
         public const int LocalPlayer = 0;
         public readonly WorldClock Clock;
@@ -29,11 +31,12 @@ namespace HollowChoir.Game
 
         readonly float _baseReach;
 
-        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.Vitals vitals, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.Vitals vitals, HollowChoir.Survival.Hunger hunger, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
         {
             Camera = camera;
             Skills = skills;
             Vitals = vitals;
+            Hunger = hunger;
             Iso = iso;
             CameraSize = cameraSize;
             _baseReach = reach;
@@ -47,6 +50,9 @@ namespace HollowChoir.Game
 
         /// <summary>เลือดของเครื่องนี้</summary>
         public HollowChoir.Survival.Vitals.PlayerVitals Local => Vitals?.Of(LocalPlayer);
+
+        /// <summary>ความหิวของเครื่องนี้</summary>
+        public HollowChoir.Survival.Hunger.PlayerHunger LocalHunger => Hunger?.Of(LocalPlayer);
 
         /// <summary>กี่ครั้งที่เลเวลขึ้น ใช้เป็นสัญญาณให้ไปตรวจเงื่อนไขบอสใหม่</summary>
         public int LevelChanges { get; private set; }
@@ -65,7 +71,8 @@ namespace HollowChoir.Game
             HollowChoir.Progression.Skills.PlayerSkills mine = Mine;
             if (mine == null) return default;
 
-            HollowChoir.Progression.Skills.XpResult result = mine.Award(action, chunk);
+            // ท้องอิ่ม = เรียนรู้เร็วกว่า (survival.json)
+            HollowChoir.Progression.Skills.XpResult result = mine.Award(action, chunk, Hunger?.XpBonus(LocalPlayer) ?? 1);
             if (result.LeveledUp)
             {
                 LevelChanges++;

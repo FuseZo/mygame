@@ -50,6 +50,17 @@ namespace HollowChoir.Tests
             return string.Join(",", _log.Entries.Where(entry => entry.Module == "Survival" && entry.Level == level).Select(entry => entry.Message));
         }
 
+        /// <summary>ค่าเริ่มต้นของส่วนความหิวที่เทสต์เดิมต้องการ เทสต์ความหิวมีไฟล์ของมันเองใน HungerTests</summary>
+        public static SurvivalConfig.HungerRules Foods()
+        {
+            return new SurvivalConfig.HungerRules
+            {
+                max = 100,
+                perMinute = 0,
+                foods = new[] { new SurvivalConfig.Food { item = "turnip", hunger = 20 }, new SurvivalConfig.Food { item = "mushroom_soup", hunger = 45, fed = true } }
+            };
+        }
+
         static SurvivalConfig.Mode Mode(string id, bool lethal, bool revive, int lose)
         {
             return new SurvivalConfig.Mode { id = id, name = id, text = id, lethal = lethal, reviveByFriend = revive, loseItemsOnDeath = lose };
@@ -63,7 +74,8 @@ namespace HollowChoir.Tests
                 maxHealth = 100,
                 reviveHealth = 40,
                 lowHealthFraction = 0.3f,
-                modes = new[] { Mode("relaxed", false, true, 0), Mode("normal", true, true, 0), Mode("calling", true, true, 1) }
+                modes = new[] { Mode("relaxed", false, true, 0), Mode("normal", true, true, 0), Mode("calling", true, true, 1) },
+                hunger = Foods()
             };
             Assert.That(config.Validate(), Is.Empty);
             return config;
@@ -327,6 +339,8 @@ namespace HollowChoir.Tests
             Assert.That(config.Find("relaxed").lethal, Is.False);
             Assert.That(config.Find("normal").loseItemsOnDeath, Is.Zero);
             Assert.That(config.Find("calling").loseItemsOnDeath, Is.EqualTo(1));
+            Assert.That(config.Find("relaxed").hungerRate, Is.Zero, "โหมดผ่อนคลายต้องไม่หิว");
+            Assert.That(config.hunger.foods.Select(food => food.item), Is.SupersetOf(new[] { "turnip", "mushroom_soup", "roast_veg" }));
             foreach (SurvivalConfig.Mode mode in config.modes) Assert.That(mode.name, Is.Not.Empty, mode.id + " needs a Thai name for the UI");
         }
 

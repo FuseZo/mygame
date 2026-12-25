@@ -430,6 +430,40 @@ namespace HollowChoir.Tests
         }
 
         [Test]
+        public void TheHungerIsStoredInTheSaveFile_AndAnOlderSaveStillOpens()
+        {
+            PlayALittle();
+            Hunger hunger = HungerTests.NewHunger(perMinute: 10);
+            hunger.Advance(0, 120, new ChunkCoord(0, 0)); // เหลือ 80
+            hunger.TryEat(0, Bag("mushroom_soup"), new ChunkCoord(0, 0), out _, out _);
+
+            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, hunger.Vitals, hunger));
+            Assert.That(json, Does.Contain("hunger"));
+
+            var reloaded = JsonUtility.FromJson<WorldSave>(json);
+            Assert.That(reloaded.version, Is.EqualTo(WorldSave.CurrentVersion));
+            var after = HungerTests.NewHunger(perMinute: 10);
+            after.Restore(0, reloaded.hunger[0]);
+            Assert.That(after.Of(0).Value, Is.EqualTo(100));
+            Assert.That(after.Of(0).FedSeconds, Is.GreaterThan(0), "บัฟอิ่มต้องติดไปกับเซฟ");
+
+            // เซฟรุ่นก่อนมีความหิวเปิดต่อได้ ทุกคนเริ่มอิ่ม
+            var older = JsonUtility.FromJson<WorldSave>(json);
+            older.version = WorldSave.BeforeHunger;
+            older.hunger = null;
+            var late = HungerTests.NewHunger(perMinute: 10);
+            older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, null, late);
+            Assert.That(late.Of(0).Value, Is.EqualTo(100));
+        }
+
+        static Inventory Bag(string item)
+        {
+            var items = new Inventory();
+            items.Add(item, 2);
+            return items;
+        }
+
+        [Test]
         public void SaveFile_KeepsABackup_AndABrokenFileIsNeverOverwritten()
         {
             var saves = new WorldSaves(_directory);
