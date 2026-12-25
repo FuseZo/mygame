@@ -399,62 +399,84 @@ namespace HollowChoir.Tests
         }
 
         [Test]
+        public void ShippedFile_HasRubbleThatThePlayerCannotBuild()
+        {
+            DiggingConfig digging = Config();
+            DiggingConfig.Block rubble = digging.blocks.FirstOrDefault(block => block.id == "rubble");
+            Assert.That(rubble, Is.Not.Null, "โพรงถล่มต้องมีหินถล่มอยู่ใน digging.json");
+            Assert.That(rubble.buildable, Is.False, "คนเล่นต้องวางหินถล่มเองไม่ได้");
+            Assert.That(rubble.solid, Is.True);
+            Assert.That(digging.blocks.Count(block => block.buildable), Is.EqualTo(3), "ปุ่ม 1, 2, 3 ต้องยังเป็นของเดิม");
+
+            var broken = Config();
+            foreach (DiggingConfig.Block block in broken.blocks) block.buildable = false;
+            Assert.That(broken.Validate(Ground().World), Does.Contain("blocks: at least one must be buildable"));
+        }
+
+        [Test]
         public void TheDifficultyAndHealth_AreStoredInTheSave_AndAnOlderSaveStillOpens()
         {
             PlayALittle();
-            Vitals health = SurvivalTests.VitalsIn("calling");
-            health.Of(0).Hurt(70, "deep dark", new ChunkCoord(0, 0));
-            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, health));
+            var before = SurvivalTests.State("calling");
+            before.Vitals.Of(0).Hurt(70, "deep dark", new ChunkCoord(0, 0));
+            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, before));
             Assert.That(json, Does.Contain("calling"));
 
             var reloaded = JsonUtility.FromJson<WorldSave>(json);
             Assert.That(reloaded.version, Is.EqualTo(WorldSave.CurrentVersion));
-            Vitals after = new Vitals(SurvivalTests.Tiny());
-            Assert.That(after.LoadMode(reloaded.mode), Is.True);
-            after.Restore(0, reloaded.vitals[0]);
-            Assert.That(after.Mode.id, Is.EqualTo("calling"));
-            Assert.That(after.Of(0).Health, Is.EqualTo(30));
-
-
+            var after = SurvivalTests.State();
+            reloaded.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, after);
+            Assert.That(after.Vitals.Mode.id, Is.EqualTo("calling"), "โหมดต้องมาจากไฟล์เซฟเสมอ");
+            Assert.That(after.Vitals.Of(0).Health, Is.EqualTo(30));
 
             // เซฟรุ่นก่อนมีการเอาตัวรอดยังเปิดต่อได้ ใช้ defaultMode และเลือดเต็ม
             var older = JsonUtility.FromJson<WorldSave>(json);
             older.version = WorldSave.BeforeSurvival;
             older.vitals = null;
             older.mode = null;
-            // เกมเรียก LoadMode จากไฟล์เซฟเสมอเมื่อโลกเคยเล่นแล้ว จึงไม่มีทางเปลี่ยนโหมดกลางคัน
-            Vitals late = new Vitals(SurvivalTests.Tiny());
+            var late = SurvivalTests.State();
             older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, late);
-            Assert.That(late.Mode.id, Is.EqualTo("normal"));
-            Assert.That(late.Of(0).Health, Is.EqualTo(100));
+            Assert.That(late.Vitals.Mode.id, Is.EqualTo("normal"));
+            Assert.That(late.Vitals.Of(0).Health, Is.EqualTo(100));
         }
 
         [Test]
-        public void TheHungerIsStoredInTheSaveFile_AndAnOlderSaveStillOpens()
+        public void HungerLampAndDread_AreStoredInTheSaveFile_AndOlderSavesStillOpen()
         {
             PlayALittle();
-            Hunger hunger = HungerTests.NewHunger(perMinute: 10);
-            hunger.Advance(0, 120, new ChunkCoord(0, 0)); // เหลือ 80
-            hunger.TryEat(0, Bag("mushroom_soup"), new ChunkCoord(0, 0), out _, out _);
+            var here = new ChunkCoord(0, 0);
+            var before = SurvivalTests.State("normal");
+            before.Advance(0, 300, true, 0.2f, 0.6f, false, here); // ห้านาทีในโพรงมืด
+            Assert.That(before.Lamp.Of(0).Fuel, Is.EqualTo(40), "ตะเกียงเผาตาม lamp.burnPerMinute ในไฟล์");
+            Assert.That(before.Darkness.Of(0).Dread, Is.EqualTo(36), "ความระแวงสะสมตาม dread.perMinute คูณความลึก");
+            Assert.That(before.Vitals.Of(0).Down, Is.True, "มืดจัดเกิน darkness.graceSeconds คือล้ม หัวข้อ 9 ขั้น D");
+            Assert.That(before.Vitals.Of(0).LastCause, Is.EqualTo("darkness"));
 
-            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, hunger.Vitals, hunger));
-            Assert.That(json, Does.Contain("hunger"));
+            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, null, before));
+            Assert.That(json, Does.Contain("\"lamp\""), "ต้องมีเชื้อเพลิงตะเกียงในไฟล์เซฟ");
+            Assert.That(json, Does.Contain("\"dread\""));
 
             var reloaded = JsonUtility.FromJson<WorldSave>(json);
             Assert.That(reloaded.version, Is.EqualTo(WorldSave.CurrentVersion));
-            var after = HungerTests.NewHunger(perMinute: 10);
-            after.Restore(0, reloaded.hunger[0]);
-            Assert.That(after.Of(0).Value, Is.EqualTo(100));
-            Assert.That(after.Of(0).FedSeconds, Is.GreaterThan(0), "บัฟอิ่มต้องติดไปกับเซฟ");
+            var after = SurvivalTests.State("normal");
+            reloaded.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, after);
+            Assert.That(after.Lamp.Of(0).Fuel, Is.EqualTo(40), "เชื้อเพลิงต้องติดไปกับเซฟ");
+            Assert.That(after.Darkness.Of(0).Dread, Is.EqualTo(36));
+            Assert.That(after.Vitals.Of(0).Down, Is.True, "ที่ล้มอยู่ต้องเก็บด้วย");
+            Assert.That(after.Breath.Of(0).Air, Is.EqualTo(after.Config.breath.maxSeconds), "ลมหายใจไม่เก็บ ขึ้นมาถึงก็เต็มเสมอ");
 
-            // เซฟรุ่นก่อนมีความหิวเปิดต่อได้ ทุกคนเริ่มอิ่ม
+            // เซฟรุ่นก่อนมีตะเกียงเปิดต่อได้ ตะเกียงเต็มและไม่วิตก
             var older = JsonUtility.FromJson<WorldSave>(json);
-            older.version = WorldSave.BeforeHunger;
-            older.hunger = null;
-            var late = HungerTests.NewHunger(perMinute: 10);
-            older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, null, late);
-            Assert.That(late.Of(0).Value, Is.EqualTo(100));
+            older.version = WorldSave.BeforeLamp;
+            older.lamp = null;
+            older.dread = null;
+            var late = SurvivalTests.State("normal");
+            older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), null, late);
+            Assert.That(late.Lamp.Of(0).Fuel, Is.EqualTo(late.Config.lamp.max));
+            Assert.That(late.Darkness.Of(0).Dread, Is.EqualTo(0));
+            Assert.That(late.Hunger.Of(0).Value, Is.EqualTo(late.Config.hunger.max), "ความหิวรุ่นที่ 4 ยังอ่านได้");
         }
+
 
         static Inventory Bag(string item)
         {

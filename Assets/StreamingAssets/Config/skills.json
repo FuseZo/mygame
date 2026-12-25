@@ -241,6 +241,16 @@
       "action": "craft:roast_veg",
       "path": "brew",
       "xp": 380
+    },
+    {
+      "action": "craft:lamp_oil",
+      "path": "brew",
+      "xp": 260
+    },
+    {
+      "action": "refuel",
+      "path": "salvage",
+      "xp": 40
     }
   ],
   "abilities": [

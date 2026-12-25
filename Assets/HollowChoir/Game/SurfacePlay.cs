@@ -55,6 +55,9 @@ namespace HollowChoir.Game
 
         public override ChunkCoord PlayerChunk => ChunkCoord.Containing(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y), LogChunkSize);
 
+        /// <summary>บนดินความสว่างมากตามเวลาใน วัน หัวข้อ 3 (หนึ่งวันจริงเท่ากับ dayMinutes ใน farming.json)</summary>
+        public override float PlaceLight => Session.Clock.Daylight;
+
         public SurfacePlay(PlaySession session, Farm farm, Material sprites, Transform parent)
             : base(session, "Surface", parent)
         {
@@ -119,7 +122,9 @@ namespace HollowChoir.Game
             // จอที่กว้างหรือสูงเป็นเลขคี่มีกลางจออยู่กลางพิกเซล ต้องเลื่อนครึ่งพิกเซลให้ขอบภาพตรงกับขอบพิกเซล
             float shiftX = Mathf.RoundToInt(camera.pixelRect.width) % 2 * pixel / 2, shiftY = Mathf.RoundToInt(camera.pixelRect.height) % 2 * pixel / 2;
             camera.orthographicSize = camera.pixelRect.height * pixel / 2;
-            camera.transform.SetPositionAndRotation(new Vector3(center.x + shiftX, center.y + 1 + shiftY, -CameraDistance), Quaternion.identity);
+            // ความระแวงเติมหลังปัดตารางพิกเซลแล้ว เพราะการสั่นคือการทำให้ภาพหลุดตารางโดยตั้งใจ หัวข้อ 9 ขั้น D
+            Vector3 shake = DreadShake();
+            camera.transform.SetPositionAndRotation(new Vector3(center.x + shiftX + shake.x, center.y + 1 + shiftY + shake.y, -CameraDistance), Quaternion.identity);
             Shader.SetGlobalVector(PlayerProperty, new Vector4(feet.x, feet.y + PlayerCenterHeight, feet.z, SeeThroughRadius));
             PlaceLantern(feet);
         }
@@ -146,17 +151,36 @@ namespace HollowChoir.Game
         }
 
         /// <summary>กลางคืนมืดจนมองไม่เห็นทาง ถ้าผู้เล่นถือตะเกียงอยู่</summary>
+        /// <summary>กลางคืนมืดจนมองไม่เห็นทาง และถ้าเชื้อเพลิงหมดคือมืดจริง หัวข้อ 9 ขั้น C</summary>
         void PlaceLantern(Vector3 feet)
         {
             CameraConfig config = Session.Iso.Config;
-            float radius = config.lanternAtNight && Session.Clock.Daylight < NightThreshold ? config.lantern.radius : 0;
-            SetLantern(new Vector3(feet.x, feet.y + LanternHeight, feet.z), radius);
+            float full = config.lanternAtNight && NeedsLamp ? config.lantern.radius : 0;
+            SetLantern(new Vector3(feet.x, feet.y + LanternHeight, feet.z), LanternRadius(full));
         }
+
+        /// <summary>สีของภาพตามเวลาใน วัน และความมืดจริงเมื่อไม่มีแสง หัวข้อ 9 ขั้น D</summary>
+        /// <summary>ความระแวงจากที่มืดทำให้ภาพสั่นเทานี้ หัวข้อ 9 ขั้น D (การรับรู้เท่านั้น)</summary>
+        Vector3 DreadShake()
+        {
+            HollowChoir.Survival.Darkness.PlayerDarkness dread = Session.LocalDarkness;
+            if (dread == null || dread.Shake <= 0) return Vector3.zero;
+
+            float amount = dread.Shake * 0.04f;
+            return new Vector3(Mathf.Sin(Time.time * 8) * amount, Mathf.Sin(Time.time * 11) * amount, 0);
+        }
+
 
         void SetDaylight()
         {
             float day = Session.Clock.Daylight;
             Color light = day < 0.5f ? Color.Lerp(Night, Dusk, day * 2) : Color.Lerp(Dusk, new Color(1, 1, 1), day * 2 - 1);
+            float scale = Mathf.Clamp01(AmbientToDraw / Mathf.Max(0.0001f, PlaceLight));
+            HollowChoir.Survival.Darkness.PlayerDarkness dread = Session.LocalDarkness;
+            if (dread != null && dread.Shake > 0)
+                light = Color.Lerp(light, new Color(light.r * 0.8f, light.g * 0.7f, light.b * 1.1f), dread.Shake * 0.5f);
+
+            light = light * scale;
             Shader.SetGlobalVector(LightProperty, new Vector4(light.r, light.g, light.b, 1));
             Session.Camera.backgroundColor = new Color(0.1f * light.r, 0.2f * light.g, 0.18f * light.b);
         }

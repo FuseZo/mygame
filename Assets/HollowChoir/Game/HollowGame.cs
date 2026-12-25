@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using HollowChoir.Logging;
@@ -44,8 +45,7 @@ namespace HollowChoir.Game
         bool _craftingOpen;
         bool _skillsOpen;
         HollowChoir.Progression.Skills _progress;
-        HollowChoir.Survival.Vitals _vitals;
-        HollowChoir.Survival.Hunger _hunger;
+        HollowChoir.Survival.SurvivalState _survival;
         int _downsSeen;
         string _bossGates = "";
         int _levelsSeen;
@@ -79,11 +79,11 @@ namespace HollowChoir.Game
             if (!TryLoad("HollowChoirPlaceholder", out Shader blocks) || !TryLoad("HollowChoirSprite", out Shader sprites) || !TryLoad(PixelArt.AtlasName, out Texture2D atlas)) return false;
             if (!CameraLoader.TryCreateCamera(out CameraConfig cameraConfig)) return false;
             if (!SkillLoader.TryCreateSkills(out _progress)) return false;
-            if (!SurvivalLoader.TryCreateVitals(out _vitals)) return false;
-            _hunger = new HollowChoir.Survival.Hunger(_vitals.Config, _vitals);
 
             Stopwatch watch = Stopwatch.StartNew();
             if (!UndergroundLoader.TryCreateGround(worldSeed, out _ground, out _mapVersion)) return false;
+            // โพรงถล่มต้องรู้จัก block ที่จะใช้ใน digging.json จึงสร้างระบบเอาตัวรอดหลังโหลดแผนที่
+            if (!SurvivalLoader.TryCreateState(worldSeed, _ground.Config, out _survival)) return false;
             if (!UndergroundLoader.TryRead("farming.json", out FarmingConfig crops)) return false;
             if (!UndergroundLoader.TryCreateCrafting(_ground.Config, crops, out Crafting crafting)) return false;
             if (!SurfaceLoader.TryCreateFarm(worldSeed, crafting.Config, out _farm)) return false;
@@ -98,7 +98,7 @@ namespace HollowChoir.Game
             camera.farClipPlane = CameraRange;
             camera.clearFlags = CameraClearFlags.SolidColor;
             var spriteMaterial = new Material(sprites) { mainTexture = atlas };
-            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _vitals, _hunger, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
+            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _survival, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
             _surface = new SurfacePlay(_session, _farm, spriteMaterial, transform);
             _underground = new UndergroundPlay(_session, _ground, loadRadius, new Material(blocks), spriteMaterial, transform);
             _underground.SetVisible(false);
@@ -126,15 +126,20 @@ namespace HollowChoir.Game
             if (!_saves.TryRead(worldSeed, out save)) return false;
             if (save == null)
             {
-                _vitals.UseMode(difficulty, out string modeProblem);
-                if (modeProblem != null) Log.Warn("Cannot use the difficulty from the Inspector", new { difficulty, keeping = _vitals.Mode.id, modeProblem });
+                _survival.Vitals.UseMode(difficulty, out string modeProblem);
+                if (modeProblem != null) Log.Warn("Cannot use the difficulty from the Inspector", new { difficulty, keeping = _survival.Vitals.Mode.id, modeProblem });
                 return true;
             }
 
             try
             {
-                save.Restore(_ground, _farm, clock, items, _progress, _vitals, _hunger);
-                _vitals.LoadMode(save.mode);
+                save.Restore(_ground, _farm, clock, items, _progress, _survival);
+                if (_survival.Vitals.Of(PlaySession.LocalPlayer).Down)
+                {
+                    // โลกที่เซฟตอนล้มอยู่ ต้องพา กลับฐานในเฟรมแรก ไม่งั้นจะยืนล้มอยู่อย่างนั้น
+                    _downsSeen = -1;
+                    Log.Info("This save was left downed, taking the player home", new { mode = _survival.Vitals.Mode.id });
+                }
             }
             catch (FormatException ex)
             {
@@ -160,17 +165,19 @@ namespace HollowChoir.Game
         {
             _nextSave = Time.time + AutosaveSeconds;
             PlayerBody player = _session.Player;
-            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress, _vitals, _hunger));
+            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress, _survival));
         }
 
         void Update()
         {
             _session.Clock.Advance(Time.deltaTime);
-            _hunger.Advance(PlaySession.LocalPlayer, Time.deltaTime, _map.PlayerChunk);
+            // หัวข้อ 9: เกมวัดว่าตรงที่ยืนมืดแค่ไหน ลึกเท่าไร และอยู่ในน้ำไหม ที่เหลือเป็นกติกาใน survival.json
+            _survival.Advance(PlaySession.LocalPlayer, Time.deltaTime, _map.NeedsLamp, _map.LightOnPlayer, _map.Depth, _map.InWater, _map.PlayerChunk);
             PassMorning();
 
             Vector2Int input = ReadMoveInput();
-            _session.Player.Walk(input, walkSpeed * Time.deltaTime, _map.IsBlocked);
+            _session.Player.Walk(input, walkSpeed * Time.deltaTime * SwimSpeed(), _map.IsBlocked);
+            RescueIfDrowning();
             _map.Update();
             ReadKeys();
             CheckSkillChanges();
@@ -184,6 +191,19 @@ namespace HollowChoir.Game
             if (!_farm.AdvanceTo(_session.Clock.Mornings)) return;
             _surface.RefreshAll();
             _session.Message = "Day " + _session.Clock.Day + " begins";
+        }
+
+        /// <summary>ว่ายน้ำช้ากว่าเดินตาม breath.swimSpeed หัวข้อ 9 ขั้น D</summary>
+        float SwimSpeed()
+        {
+            return _map.InWater ? _survival.Config.breath.swimSpeed : 1;
+        }
+
+        /// <summary>ล้มในน้ำ = น้ำพัดกลับขึ้นฝั่ง ถ้าหาฝั่งไม่ได้ให้ไปเกิดที่ฐานเหมือนเดิม</summary>
+        void RescueIfDrowning()
+        {
+            if (!_survival.NeedsRescue(PlaySession.LocalPlayer)) return;
+            if (_map.RescueFromWater()) _survival.Breath.Rescued(PlaySession.LocalPlayer, _map.PlayerChunk);
         }
 
         /// <summary>x = ขวาบนจอ, y = ขึ้นบนจอ</summary>
@@ -214,6 +234,7 @@ namespace HollowChoir.Game
             }
 
             if (Input.GetKeyDown(KeyCode.F)) Eat();
+            if (Input.GetKeyDown(KeyCode.G)) Refuel();
 
             if (Input.GetKeyDown(KeyCode.F9))
             {
@@ -257,7 +278,7 @@ namespace HollowChoir.Game
                     _session.Clock.SkipToMorning();
                     PassMorning();
                     // นอนพักที่ฐาน ฟื้นเลือดตาม sleepHeal ใน survival.json แต่ความหิวไม่หาย
-                    _session.Local.Heal(_vitals.Config.hunger.sleepHeal, "sleep", _map.PlayerChunk);
+                    _session.Local.Heal(_survival.Config.hunger.sleepHeal, "sleep", _map.PlayerChunk);
                     Save();
                     break;
             }
@@ -279,7 +300,7 @@ namespace HollowChoir.Game
         void Eat()
         {
             PlayerLog.Received("eat input", new { items = _session.Items.Items.Count }, _map.PlayerChunk);
-            if (!_hunger.TryEat(PlaySession.LocalPlayer, _session.Items, _map.PlayerChunk, out HollowChoir.Survival.SurvivalConfig.Food ate, out string problem))
+            if (!_survival.Hunger.TryEat(PlaySession.LocalPlayer, _session.Items, _map.PlayerChunk, out HollowChoir.Survival.SurvivalConfig.Food ate, out string problem))
             {
                 _session.Message = problem;
                 return;
@@ -290,6 +311,20 @@ namespace HollowChoir.Game
             _session.Message = "Ate " + ate.item
                 + (ate.fed ? " (xp bonus for a while)" : "")
                 + ", hunger " + (int)Math.Round(belly.Value) + "/" + belly.Max;
+        }
+
+        /// <summary>เทน้ำมันตะเกียงลงตะเกียง หัวข้อ 9 ขั้น C</summary>
+        void Refuel()
+        {
+            PlayerLog.Received("refuel input", new { fuel = (int)Mathf.Round(_session.LocalLamp.Fuel), has = _session.Items.Count(_survival.Config.lamp.oilItem) }, _map.PlayerChunk);
+            if (!_survival.Lamp.TryRefuel(PlaySession.LocalPlayer, _session.Items, _map.PlayerChunk, out string used, out string problem))
+            {
+                _session.Message = problem;
+                return;
+            }
+
+            HollowChoir.Progression.Skills.XpResult xp = _session.Award("refuel", _map.PlayerChunk);
+            _session.Message = "Filled the lamp with " + used + ", " + (int)Mathf.Round(_session.LocalLamp.Fraction * 100) + "% left";
         }
 
         /// <summary>เลือกความสามารถหนึ่งจากสองที่ค้างอยู่ หัวข้อ 4</summary>
@@ -361,22 +396,64 @@ namespace HollowChoir.Game
             if (showInfo) DrawInfo();
         }
 
-        /// <summary>หัวข้อ 7.2: มุมซ้ายบนคือเลือดและท้องของผู้เล่น แล้วเลื่อนกล่องข้อมูลลง</summary>
+        /// <summary>ความสูงของกล่องสถานะ ใช้เลื่อนกล่องข้อมูลลงไปข้างล่าง</summary>
+        float _statusHeight = 62;
+
+        /// <summary>หัวข้อ 7.2 + 9: มุมซ้ายบนคือเลือด ท้อง ตะเกียง แล้วแต่สถานการณ์จะเพิ่มความระแวงหรือลม</summary>
         void DrawHealth()
         {
             HollowChoir.Survival.Vitals.PlayerVitals mine = _session.Local;
-            HollowChoir.Survival.Hunger.PlayerHunger belly = _session.LocalHunger;
             if (mine == null) return;
 
-            float height = belly == null ? 40 : 62;
-            GUI.Box(new Rect(8, 8, 216, height), GUIContent.none);
-            GUI.Label(new Rect(16, 10, 200, 16), "HP " + mine.Health + "/" + mine.MaxHealth + "     " + _vitals.Mode.name);
-            DrawBar(16, 30, mine.Down ? new Color(0.45f, 0.45f, 0.5f) : mine.IsLow ? new Color(0.78f, 0.22f, 0.2f) : new Color(0.3f, 0.7f, 0.32f),
-                Mathf.Clamp01(mine.Health / (float)mine.MaxHealth));
+            HollowChoir.Survival.Hunger.PlayerHunger belly = _session.LocalHunger;
+            HollowChoir.Survival.Lamp.PlayerLamp lamp = _session.LocalLamp;
+            HollowChoir.Survival.Breath.PlayerBreath air = _session.LocalBreath;
+            HollowChoir.Survival.Darkness.PlayerDarkness dread = _session.LocalDarkness;
 
-            if (belly == null) return;
-            GUI.Label(new Rect(16, 44, 200, 16), "Hunger " + (int)Mathf.Round(belly.Value) + "/" + belly.Max + (belly.Fed ? "  fed" : belly.Starving ? "  starving" : ""));
-            DrawBar(16, 62 - 12, belly.Starving ? new Color(0.82f, 0.55f, 0.18f) : new Color(0.72f, 0.58f, 0.3f), belly.Fraction);
+            var rows = new List<string>();
+            var bars = new List<Color>();
+            var parts = new List<float>();
+
+            rows.Add("HP " + mine.Health + "/" + mine.MaxHealth + "     " + _survival.Vitals.Mode.name);
+            bars.Add(mine.Down ? new Color(0.45f, 0.45f, 0.5f) : mine.IsLow ? new Color(0.78f, 0.22f, 0.2f) : new Color(0.3f, 0.7f, 0.32f));
+            parts.Add(Mathf.Clamp01(mine.Health / (float)mine.MaxHealth));
+
+            if (belly != null)
+            {
+                rows.Add("Hunger " + (int)Mathf.Round(belly.Value) + "/" + belly.Max + (belly.Fed ? "  fed" : belly.Starving ? "  starving" : ""));
+                bars.Add(belly.Starving ? new Color(0.82f, 0.55f, 0.18f) : new Color(0.72f, 0.58f, 0.3f));
+                parts.Add(belly.Fraction);
+            }
+
+            if (lamp != null)
+            {
+                rows.Add("Lamp " + (int)Mathf.Round(lamp.Fraction * 100) + "%" + (lamp.Out ? "  OUT" : lamp.Low ? "  low" : "") + (_map.NeedsLamp ? "" : "  off"));
+                bars.Add(lamp.Out ? new Color(0.5f, 0.42f, 0.3f) : lamp.Low ? new Color(0.85f, 0.45f, 0.2f) : new Color(0.92f, 0.75f, 0.35f));
+                parts.Add(lamp.Fraction);
+            }
+
+            // ในน้ำสำคัญกว่าความระแวง เพราะผู้เล่นต้องรู้ว่าจะหมดลมเมื่อไร
+            if (air != null && air.InWater)
+            {
+                rows.Add("Air " + (int)Mathf.Round(air.Air) + "s" + (air.Drowning ? "  drowning" : ""));
+                bars.Add(air.Drowning ? new Color(0.85f, 0.3f, 0.3f) : new Color(0.35f, 0.62f, 0.85f));
+                parts.Add(air.Fraction);
+            }
+            else if (dread != null && dread.Fraction > 0.02f)
+            {
+                rows.Add("Dread " + (int)Mathf.Round(dread.Dread) + "/" + dread.Max + (dread.Whispers ? "  whispers" : dread.Shakes ? "  uneasy" : ""));
+                bars.Add(new Color(0.5f, 0.38f, 0.62f));
+                parts.Add(dread.Fraction);
+            }
+
+            float height = 8 + 34 * rows.Count;
+            _statusHeight = height;
+            GUI.Box(new Rect(8, 8, 232, height), GUIContent.none);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                GUI.Label(new Rect(16, 10 + 34 * i, 220, 16), rows[i]);
+                DrawBar(16, 10 + 34 * i + 18, bars[i], parts[i]);
+            }
         }
 
         void DrawBar(float x, float y, Color color, float fraction)
@@ -435,13 +512,13 @@ namespace HollowChoir.Game
             string text = "Day " + clock.Day + "  " + clock.Hour.ToString("00") + ":" + clock.Minute.ToString("00") + "  " + _map.Name + "     " + use
                 + "\n" + _map.Help + "     C: craft"
                 + "\nItems: " + (items == "" ? "-" : items)
-                + "\n" + _session.SkillSummary() + "     K: skills  F: eat"
+                + "\n" + _session.SkillSummary() + "     K: skills  F: eat  G: oil"
                 + "\n" + _map.Choices
                 + "\n" + _session.Message
                 + "\n\n" + _map.Details
                 + "\nSeed " + worldSeed;
             // เว้นที่ข้างบนไว้ให้แถบเลือดกับแถบความหิว หัวข้อ 7.2
-            DrawBox(text, 8, 78, 480, TextHeight(text, 480));
+            DrawBox(text, 8, 16 + _statusHeight, 480, TextHeight(text, 480));
         }
 
         /// <summary>บรรทัดยาวถูกตัดขึ้นบรรทัดใหม่ จึงต้องวัดความสูงจริงทุกครั้ง</summary>

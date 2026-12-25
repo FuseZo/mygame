@@ -1,21 +1,118 @@
 {
-    "reach": 2.0,
-    "dig": [
-        { "id": "rock", "seconds": 0.4, "item": "stone", "amount": 1 },
-        { "id": "copper", "seconds": 0.7, "item": "copper", "amount": 1 },
-        { "id": "iron", "tier": 1, "seconds": 1.0, "item": "iron", "amount": 1 },
-        { "id": "echo_crystal", "tier": 2, "seconds": 1.5, "item": "echo_crystal", "amount": 1 },
-        { "id": "supply_crate", "seconds": 0.6, "item": "scrap", "amount": 1 },
-        { "id": "tank_wreck", "seconds": 3.0, "item": "scrap", "amount": 5 },
-        { "id": "sunken_bell", "seconds": 2.5, "item": "copper", "amount": 4 },
-        { "id": "hanging_house", "seconds": 4.0, "item": "stone", "amount": 9 },
-        { "id": "choir_statue", "seconds": 1.0, "item": "stone", "amount": 2 },
-        { "id": "giant_mushroom", "seconds": 1.2, "item": "mushroom", "amount": 2 },
-        { "id": "rift_eye", "tier": 2, "seconds": 5.0, "item": "echo_crystal", "amount": 3 }
-    ],
-    "blocks": [
-        { "id": "stone_wall", "on": ["floor"], "solid": true, "seconds": 0.4, "item": "stone", "cost": 1 },
-        { "id": "stone_path", "on": ["water"], "solid": false, "seconds": 0.4, "item": "stone", "cost": 1 },
-        { "id": "workbench", "on": ["floor"], "solid": true, "seconds": 0.6, "item": "stone", "cost": 10 }
-    ]
+  "reach": 2.0,
+  "dig": [
+    {
+      "id": "rock",
+      "seconds": 0.4,
+      "item": "stone",
+      "amount": 1
+    },
+    {
+      "id": "copper",
+      "seconds": 0.7,
+      "item": "copper",
+      "amount": 1
+    },
+    {
+      "id": "iron",
+      "tier": 1,
+      "seconds": 1.0,
+      "item": "iron",
+      "amount": 1
+    },
+    {
+      "id": "echo_crystal",
+      "tier": 2,
+      "seconds": 1.5,
+      "item": "echo_crystal",
+      "amount": 1
+    },
+    {
+      "id": "supply_crate",
+      "seconds": 0.6,
+      "item": "scrap",
+      "amount": 1
+    },
+    {
+      "id": "tank_wreck",
+      "seconds": 3.0,
+      "item": "scrap",
+      "amount": 5
+    },
+    {
+      "id": "sunken_bell",
+      "seconds": 2.5,
+      "item": "copper",
+      "amount": 4
+    },
+    {
+      "id": "hanging_house",
+      "seconds": 4.0,
+      "item": "stone",
+      "amount": 9
+    },
+    {
+      "id": "choir_statue",
+      "seconds": 1.0,
+      "item": "stone",
+      "amount": 2
+    },
+    {
+      "id": "giant_mushroom",
+      "seconds": 1.2,
+      "item": "mushroom",
+      "amount": 2
+    },
+    {
+      "id": "rift_eye",
+      "tier": 2,
+      "seconds": 5.0,
+      "item": "echo_crystal",
+      "amount": 3
+    }
+  ],
+  "blocks": [
+    {
+      "id": "stone_wall",
+      "on": [
+        "floor"
+      ],
+      "solid": true,
+      "seconds": 0.4,
+      "item": "stone",
+      "cost": 1
+    },
+    {
+      "id": "stone_path",
+      "on": [
+        "water"
+      ],
+      "solid": false,
+      "seconds": 0.4,
+      "item": "stone",
+      "cost": 1
+    },
+    {
+      "id": "workbench",
+      "on": [
+        "floor"
+      ],
+      "solid": true,
+      "seconds": 0.6,
+      "item": "stone",
+      "cost": 10
+    },
+    {
+      "id": "rubble",
+      "on": [
+        "floor",
+        "water"
+      ],
+      "solid": true,
+      "seconds": 1.2,
+      "item": "stone",
+      "cost": 1,
+      "buildable": false
+    }
+  ]
 }

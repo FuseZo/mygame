@@ -39,7 +39,9 @@ namespace HollowChoir.World
         public const int BeforeSurvival = 3;
         /// <summary>4 = ก่อนมีความหิว ยังอ่านได้ ทุกคนเริ่มอิ่ม</summary>
         public const int BeforeHunger = 4;
-        public const int CurrentVersion = 5;
+        /// <summary>5 = ก่อนมีเชื้อเพลิงตะเกียงและความระแวง ยังอ่านได้ ตะเกียงเต็มและไม่วิตก</summary>
+        public const int BeforeLamp = 5;
+        public const int CurrentVersion = 6;
 
         public int version;
         public long worldSeed;
@@ -61,8 +63,12 @@ namespace HollowChoir.World
         public string mode;
         public VitalsSave[] vitals = new VitalsSave[0];
         public HungerSave[] hunger = new HungerSave[0];
+        /// <summary>เชื้อเพลิงตะเกียงเหลือเท่าไร หัวข้อ 9 ขั้น C</summary>
+        public LampSave[] lamp = new LampSave[0];
+        /// <summary>ความระแวงที่สะสมไว้ หัวข้อ 9 ขั้น D</summary>
+        public DarknessSave[] dread = new DarknessSave[0];
 
-        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY, Skills progress = null, Vitals vitals = null, Hunger hunger = null)
+        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY, Skills progress = null, SurvivalState survival = null)
         {
             var chunks = new List<Chunk>();
             foreach (KeyValuePair<ChunkCoord, TileEdit[]> chunk in ground.Edits.Chunks.OrderBy(c => c.Key.Y).ThenBy(c => c.Key.X))
@@ -78,7 +84,7 @@ namespace HollowChoir.World
                 });
             }
 
-            return new WorldSave
+            var save = new WorldSave
             {
                 version = CurrentVersion,
                 worldSeed = ground.World.WorldSeed,
@@ -91,16 +97,15 @@ namespace HollowChoir.World
                 blocks = Array.ConvertAll(ground.Config.blocks, block => block.id),
                 chunks = chunks.ToArray(),
                 farm = farm.Save(),
-                skills = progress?.Save() ?? new SkillsSave[0],
-                mode = vitals?.Mode?.id,
-                vitals = vitals?.Save() ?? new VitalsSave[0],
-                hunger = hunger?.Save() ?? new HungerSave[0]
+                skills = progress?.Save() ?? new SkillsSave[0]
             };
+            survival?.WriteTo(save);
+            return save;
         }
 
         /// <summary>นำเซฟมาทับโลกที่ยังไม่มีการแก้ ตรวจทั้งหมดก่อน ถ้าใช้ไม่ได้จะไม่เปลี่ยนอะไรเลย</summary>
         /// <exception cref="FormatException">เซฟเสีย หรือไม่ใช่ของโลกนี้</exception>
-        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory, Skills progress = null, Vitals health = null, Hunger hunger = null)
+        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory, Skills progress = null, SurvivalState survival = null)
         {
             int size = ground.World.Config.chunkSize;
             Require(version >= 1 && version <= CurrentVersion, "version " + version + " is not supported, this game reads versions 1 to " + CurrentVersion);
@@ -125,9 +130,8 @@ namespace HollowChoir.World
             // เซฟก่อนมีทักษะ = ทุกคนเริ่มเลเวล 1 ไม่ต้องมีรายการในไฟล์
             if (version <= BeforeSkills) progress?.Restore(0, new SkillsSave { player = 0 });
             else foreach (SkillsSave record in skills ?? new SkillsSave[0]) progress?.Restore(record?.player ?? 0, record);
-            // เซฟก่อนมีการเอาตัวรอดไม่มีโหมดและเลือด ปล่อยให้เป็นค่า default ของไฟล์
-            if (version > BeforeSurvival) foreach (VitalsSave record in vitals ?? new VitalsSave[0]) health?.Restore(record?.player ?? 0, record);
-            if (version > BeforeHunger) foreach (HungerSave record in this.hunger ?? new HungerSave[0]) hunger?.Restore(record?.player ?? 0, record);
+            // เซฟก่อนมีการเอาตัวรอดไม่มีโหมด เลือด ความหิว เชื้อเพลิง และความระแวง ปล่อยให้เป็นค่า default ของไฟล์
+            survival?.ReadFrom(this);
             farm.Check(fields);
 
             clock.Restore(minutes);

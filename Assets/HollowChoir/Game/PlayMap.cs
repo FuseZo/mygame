@@ -1,4 +1,5 @@
 using System.Linq;
+using HollowChoir.Survival;
 using HollowChoir.World;
 using UnityEngine;
 
@@ -16,10 +17,8 @@ namespace HollowChoir.Game
         public float Reach => _baseReach + (Skills == null ? 0 : Skills.Of(LocalPlayer).ReachBonus());
         /// <summary>เลเวลทักษะตามหัวข้อ 4 เก็บแยกต่อผู้เล่น co-op จึงเก่งคนละอย่างกันได้</summary>
         public readonly HollowChoir.Progression.Skills Skills;
-        /// <summary>เลือดและความตายตามหัวข้อ 7.4 โหมดความยากเลือกตอนสร้างโลก</summary>
-        public readonly HollowChoir.Survival.Vitals Vitals;
-        /// <summary>ความหิวตามหัวข้อ 9 กินแล้วอิ่มและเก็บ xp เร็วขึ้น</summary>
-        public readonly HollowChoir.Survival.Hunger Hunger;
+        /// <summary>ทุกระบบเอาตัวรอดของโลกนี้ หัวข้อ 9 (เลือด ความหิว ตะเกียง ความมืด จมน้ำ โพรงถล่ม)</summary>
+        public readonly HollowChoir.Survival.SurvivalState Survival;
         /// <summary>เครื่องนี้เล่นเป็นผู้เล่นหมายเลขไหน คนเดียวเสมอคือ 0</summary>
         public const int LocalPlayer = 0;
         public readonly WorldClock Clock;
@@ -31,12 +30,11 @@ namespace HollowChoir.Game
 
         readonly float _baseReach;
 
-        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.Vitals vitals, HollowChoir.Survival.Hunger hunger, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.SurvivalState survival, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
         {
             Camera = camera;
             Skills = skills;
-            Vitals = vitals;
-            Hunger = hunger;
+            Survival = survival;
             Iso = iso;
             CameraSize = cameraSize;
             _baseReach = reach;
@@ -49,10 +47,19 @@ namespace HollowChoir.Game
         public HollowChoir.Progression.Skills.PlayerSkills Mine => Skills?.Of(LocalPlayer);
 
         /// <summary>เลือดของเครื่องนี้</summary>
-        public HollowChoir.Survival.Vitals.PlayerVitals Local => Vitals?.Of(LocalPlayer);
+        public HollowChoir.Survival.Vitals.PlayerVitals Local => Survival?.Vitals.Of(LocalPlayer);
 
         /// <summary>ความหิวของเครื่องนี้</summary>
-        public HollowChoir.Survival.Hunger.PlayerHunger LocalHunger => Hunger?.Of(LocalPlayer);
+        public HollowChoir.Survival.Hunger.PlayerHunger LocalHunger => Survival?.Hunger.Of(LocalPlayer);
+
+        /// <summary>ตะเกียงของเครื่องนี้ หัวข้อ 9 ขั้น C</summary>
+        public HollowChoir.Survival.Lamp.PlayerLamp LocalLamp => Survival?.Lamp.Of(LocalPlayer);
+
+        /// <summary>ผลของความมืดต่อเครื่องนี้ หัวข้อ 9 ขั้น D</summary>
+        public HollowChoir.Survival.Darkness.PlayerDarkness LocalDarkness => Survival?.Darkness.Of(LocalPlayer);
+
+        /// <summary>ลมของเครื่องนี้ หัวข้อ 9 ขั้น D</summary>
+        public HollowChoir.Survival.Breath.PlayerBreath LocalBreath => Survival?.Breath.Of(LocalPlayer);
 
         /// <summary>กี่ครั้งที่เลเวลขึ้น ใช้เป็นสัญญาณให้ไปตรวจเงื่อนไขบอสใหม่</summary>
         public int LevelChanges { get; private set; }
@@ -72,7 +79,7 @@ namespace HollowChoir.Game
             if (mine == null) return default;
 
             // ท้องอิ่ม = เรียนรู้เร็วกว่า (survival.json)
-            HollowChoir.Progression.Skills.XpResult result = mine.Award(action, chunk, Hunger?.XpBonus(LocalPlayer) ?? 1);
+            HollowChoir.Progression.Skills.XpResult result = mine.Award(action, chunk, Survival?.XpBonus(LocalPlayer) ?? 1);
             if (result.LeveledUp)
             {
                 LevelChanges++;
@@ -151,6 +158,72 @@ namespace HollowChoir.Game
         public abstract UseKind UseHere { get; }
 
         public abstract ChunkCoord PlayerChunk { get; }
+
+        /// <summary>0-1 แสงของสถานที่นี้ตามเวลาและสีแสงใน camera.json ยังไม่รวมตะเกียงของผู้เล่น</summary>
+        public abstract float PlaceLight { get; }
+
+        /// <summary>0-1 ว่าอยู่ลึกแค่ไหน 0 = บนดิน หัวข้อ 9 ขั้น D</summary>
+        public virtual float Depth => 0;
+
+        /// <summary>ตัวละครยืนอยู่ในช่องน้ำไหม</summary>
+        public virtual bool InWater => false;
+
+        /// <summary>ล้มในน้ำ: พาผู้เล่นกลับขึ้นฝั่ง คืน false = หาฝั่งไม่ได้</summary>
+        public virtual bool RescueFromWater()
+        {
+            return false;
+        }
+
+        /// <summary>แสงของสถานที่รวมความลึกแล้ว แต่ยังไม่รวมตะเกียงที่ผู้เล่นถือ</summary>
+        public float PlaceLightAtDepth
+        {
+            get
+            {
+                SurvivalState survival = Session.Survival;
+                if (survival == null) return PlaceLight;
+                return PlaceLight * (1 - Depth * (1 - survival.Config.darkness.deepFactor));
+            }
+        }
+
+        /// <summary>ต้องเปิดตะเกียงตรงที่ผู้เล่นอยู่</summary>
+        public bool NeedsLamp
+        {
+            get
+            {
+                SurvivalState survival = Session.Survival;
+                return survival != null && survival.NeedsLight(PlaceLightAtDepth);
+            }
+        }
+
+        /// <summary>แสงที่ควรส่งให้ shader จริง ๆ: ดับตะเกียงในที่มืดคือมืดจริง หัวข้อ 9 ขั้น C+D</summary>
+        public float AmbientToDraw
+        {
+            get
+            {
+                SurvivalState survival = Session.Survival;
+                if (survival == null) return PlaceLightAtDepth;
+                bool lit = survival.Lamp.Of(PlaySession.LocalPlayer).Lit;
+                float place = PlaceLightAtDepth;
+                return !lit && survival.NeedsLight(place) ? survival.Config.darkness.blackout : place;
+            }
+        }
+
+        /// <summary>แสงที่ตัวผู้เล่นได้ รวมวงแสงของตะเกียงที่ถืออยู่แล้ว ใช้ตัดสินว่ามืดจัดหรือยัง</summary>
+        public float LightOnPlayer
+        {
+            get
+            {
+                SurvivalState survival = Session.Survival;
+                return survival == null ? PlaceLightAtDepth : survival.LightOf(PlaySession.LocalPlayer, PlaceLightAtDepth);
+            }
+        }
+
+        /// <summary>รัศมีตะเกียงที่ควรใช้ตอนนี้ ดับแล้วได้ 0 ซึ่งคือมืดจริง</summary>
+        public float LanternRadius(float full)
+        {
+            SurvivalState survival = Session.Survival;
+            return survival == null ? full : survival.LanternRadius(PlaySession.LocalPlayer, full);
+        }
 
         protected PlayMap(PlaySession session, string rootName, Transform parent)
         {

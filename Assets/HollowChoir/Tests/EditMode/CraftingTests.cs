@@ -29,6 +29,12 @@ namespace HollowChoir.Tests
             GameLog.Shutdown();
         }
 
+        /// <summary>ชื่อของที่คราฟต์ได้จากไฟล์จริง ใช้ให้ระบบอื่นอ้างถึงของที่ต้องหาได้</summary>
+        internal static System.Collections.Generic.HashSet<string> Recipes()
+        {
+            return new System.Collections.Generic.HashSet<string>(Config().recipes.Select(recipe => recipe.item), StringComparer.Ordinal);
+        }
+
         static CraftingConfig Config()
         {
             return JsonUtility.FromJson<CraftingConfig>(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config", "crafting.json")));

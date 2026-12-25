@@ -164,6 +164,38 @@ namespace HollowChoir.World
             return x == 0 && y == 0 ? "the start tile must stay open" : null; // จุดเกิดและทางขึ้นหมู่บ้าน
         }
 
+        /// <summary>
+        /// หินพังทลายลงทับช่องที่ยังว่างอยู่ ไม่หักของจากกระเป๋า (โพรงถล่ม หัวข้อ 4 และ 9 ขั้น D)
+        /// </summary>
+        /// <param name="blockId">ชื่อสิ่งก่อสร้างใน digging.json ที่ใช้แทน เช่น rubble</param>
+        /// <returns>ทุกช่องที่เปลี่ยน ใช้วาดภาพใหม่</returns>
+        public List<(int x, int y)> Collapse(IEnumerable<(int x, int y)> tiles, string blockId, Inventory items)
+        {
+            int block = Array.FindIndex(Config.blocks, entry => entry.id == blockId);
+            if (block < 0)
+            {
+                Log.Error("Cave-in needs a block that digging.json does not have", new { blockId, blocks = Config.blocks.Select(entry => entry.id).ToArray() }, null);
+                return new List<(int x, int y)>();
+            }
+
+            var changed = new List<(int x, int y)>();
+            foreach ((int x, int y) in tiles ?? Enumerable.Empty<(int x, int y)>())
+            {
+                if (x == 0 && y == 0) continue; // จุดเกิดและทางขึ้นหมู่บ้านต้องเปิดเสมอ
+                TileEdit edit = Edits.At(x, y);
+                if (edit.Block != 0) continue; // มีอย่างอื่นวางอยู่ก่อนแล้ว
+
+                GroundTile ground = SurfaceAt(x, y);
+                if (ground.Block != null || !ground.Walkable) continue;
+
+                Edits.Set(x, y, new TileEdit(edit.Cleared, (byte)(block + 1)));
+                changed.Add((x, y));
+            }
+
+            if (changed.Count > 0) Log.Info("Collapsed", new { blockId, tiles = changed.Count, total = items == null ? 0 : items.Count(Config.blocks[block].item) }, ChunkCoord.Containing(changed[0].x, changed[0].y, _size));
+            return changed;
+        }
+
         /// <summary>ทุกช่องของวัตถุที่ช่อง (x, y) เป็นส่วนหนึ่ง</summary>
         static IEnumerable<(int x, int y)> PartsOf(int x, int y, TileVariant tile)
         {
