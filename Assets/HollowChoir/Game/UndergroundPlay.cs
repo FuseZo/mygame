@@ -11,18 +11,15 @@ namespace HollowChoir.Game
         /// <summary>กลางช่อง (0, 0) ทางไปบอสทุกเส้นเริ่มที่นี่ และห้ามสร้างกำแพงทับ จึงยืนได้เสมอ บันไดอยู่ที่นี่ด้วย</summary>
         public const float StartPosition = 0.5f;
 
-        /// <summary>มุมก้มของกล้องแบบ isometric แท้ แกนทั้งสามจะยาวเท่ากันบนจอ</summary>
-        const float CameraPitch = 35.264f;
-        const float CameraYaw = 45f;
         const float CameraDistance = 50f;
         const float PlayerCenterHeight = 0.5f;
+        /// <summary>ตะเกียงอยู่สูงจากพื้นเท่าไร</summary>
+        const float LanternHeight = 0.8f;
         const float SeeThroughRadius = 1.5f;
         /// <summary>บันไดอยู่ริมด้านหลังของช่อง ตัวละครที่ยืนกลางช่องจึงบังบันได ไม่ใช่กลับกัน</summary>
         const float LadderPosition = 0.95f;
         /// <summary>ครึ่งช่องบนจอเท่ากับ 16 พิกเซลของภาพ</summary>
         const float SpriteScale = 0.70710678f;
-        /// <summary>1 / cos(CameraPitch) ภาพยืนตั้งฉากกับพื้น กล้องที่ก้มลงมองจึงเห็นเตี้ยกว่าจริง</summary>
-        const float SpriteStretch = 1.2247f;
 
         static readonly ModuleLog Log = GameLog.For("Underground");
         static readonly ModuleLog PlayerLog = GameLog.For("Player");
@@ -35,6 +32,7 @@ namespace HollowChoir.Game
         readonly Transform _progress;
 
         bool _positionChecked;
+        bool _snapCamera;
         Vector2Int? _digging;
         float _digSeconds;
         int _block;
@@ -57,9 +55,10 @@ namespace HollowChoir.Game
 
         public override ChunkCoord PlayerChunk => ChunkCoord.Containing(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y), _ground.World.Config.chunkSize);
 
-        static Quaternion SpriteRotation => Quaternion.Euler(0, CameraYaw, 0);
+        Quaternion SpriteRotation => Quaternion.Euler(0, Session.Iso.Config.yaw, 0);
 
-        static Vector3 SpriteSize => new Vector3(SpriteScale, SpriteScale * SpriteStretch, 1);
+        /// <summary>ภาพยืนตั้งฉากกับพื้น กล้องที่ก้มลงมองจึงเห็นเตี้ยกว่าจริง ต้องยืดกลับตามมุมก้ม</summary>
+        Vector3 SpriteSize => new Vector3(SpriteScale, SpriteScale * Session.Iso.UprightStretch, 1);
 
         public UndergroundPlay(PlaySession session, EditedUnderground ground, int loadRadius, Material blocks, Material sprites, Transform parent)
             : base(session, "Underground", parent)
@@ -81,9 +80,14 @@ namespace HollowChoir.Game
         public override void Enter()
         {
             _positionChecked = false;
+            _snapCamera = true;
             _digging = null;
+            CameraConfig.Light dark = Session.Iso.Config.underground;
+            CameraConfig.Lantern lantern = Session.Iso.Config.lantern;
             Session.Camera.backgroundColor = new Color32(12, 11, 16, 255);
-            Shader.SetGlobalVector(LightProperty, new Vector4(1, 1, 1, 1));
+            // ใต้ดินมืด และสว่างเฉพาะรอบตะเกียงที่ผู้เล่นถือ
+            Shader.SetGlobalVector(LightProperty, new Vector4(dark.red, dark.green, dark.blue, 1));
+            SetLantern(new Vector3(Player.X, LanternHeight, Player.Y), lantern.radius);
         }
 
         public override void Update()
@@ -112,11 +116,22 @@ namespace HollowChoir.Game
             var feet = new Vector3(Player.X, 0, Player.Y);
             Player.Place(feet, SpriteRotation, SpriteSize);
 
-            Vector3 center = feet + Vector3.up * PlayerCenterHeight;
-            Quaternion rotation = Quaternion.Euler(CameraPitch, CameraYaw, 0);
+            Vector3 target = feet + Vector3.up * PlayerCenterHeight;
+            Quaternion rotation = Session.Iso.Rotation;
             Session.Camera.orthographicSize = Session.CameraSize;
-            Session.Camera.transform.SetPositionAndRotation(center - rotation * Vector3.forward * CameraDistance, rotation);
-            Shader.SetGlobalVector(PlayerProperty, new Vector4(center.x, center.y, center.z, SeeThroughRadius));
+            Session.Camera.transform.SetPositionAndRotation(CameraCenter(target) - rotation * Vector3.forward * CameraDistance, rotation);
+            Shader.SetGlobalVector(PlayerProperty, new Vector4(target.x, target.y, target.z, SeeThroughRadius));
+            SetLantern(new Vector3(feet.x, LanternHeight, feet.z), Session.Iso.Config.lantern.radius);
+        }
+
+        /// <summary>กล้องตามผู้เล่นแบบหน่วง แต่ตอนเพิ่งลงมาหรือเซฟย้ายที่ต้องอยู่ที่ตัวละครทันที</summary>
+        Vector3 CameraCenter(Vector3 target)
+        {
+            if (!_snapCamera) return Session.Iso.Follow(target, Time.deltaTime);
+
+            _snapCamera = false;
+            Session.Iso.Snap(target);
+            return target;
         }
 
         void FindTarget()

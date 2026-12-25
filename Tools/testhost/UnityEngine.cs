@@ -39,6 +39,11 @@ namespace UnityEngine
         public static bool operator ==(Vector3 a, Vector3 b) => a.x == b.x && a.y == b.y && a.z == b.z;
         public static bool operator !=(Vector3 a, Vector3 b) => !(a == b);
         public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t)
+        {
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            return new Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+        }
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         public override bool Equals(object other) => other is Vector3 v && this == v;
         public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
@@ -150,6 +155,7 @@ namespace UnityEngine
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
         public static float LerpUnclamped(float a, float b, float t) => a + (b - a) * t;
         public static float Sign(float value) => value < 0 ? -1f : 1f;
+        public static float Exp(float power) => (float)Math.Exp(power);
         public static float MoveTowards(float current, float target, float maxDelta)
         {
             return Math.Abs(target - current) <= maxDelta ? target : current + Sign(target - current) * maxDelta;

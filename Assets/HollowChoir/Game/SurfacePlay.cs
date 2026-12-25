@@ -9,11 +9,13 @@ namespace HollowChoir.Game
     sealed class SurfacePlay : PlayMap
     {
         const int LogChunkSize = 32;
+        /// <summary>ความสว่างของวันที่ต่ำกว่านี้ถือว่ามืดพอที่ต้องจุดตะเกียง</summary>
+        const float NightThreshold = 0.45f;
         const float CameraDistance = 100f;
-        /// <summary>ความกว้างครึ่งช่องบนจอเมื่อหนึ่งช่องกว้าง 1 หน่วย ใช้ให้ซูมเท่ากับใต้ดิน</summary>
-        const float HalfTileOnScreen = 0.70710678f;
         const float PlayerCenterHeight = 0.9f;
         const float SeeThroughRadius = 2.2f;
+        /// <summary>ตะเกียงอยู่สูงจากพื้นเท่าไร</summary>
+        const float LanternHeight = 1.1f;
 
         static readonly ModuleLog Log = GameLog.For("Surface");
         static readonly ModuleLog PlayerLog = GameLog.For("Player");
@@ -29,6 +31,7 @@ namespace HollowChoir.Game
         readonly Transform _progress;
 
         (Vector2Int tile, FarmJobKind kind)? _working;
+        bool _snapCamera;
         float _workSeconds;
         Vector2Int? _planted;
         int _crop;
@@ -79,6 +82,7 @@ namespace HollowChoir.Game
         public override void Enter()
         {
             _working = null;
+            _snapCamera = true;
             if (!TileMovement.Overlaps(Player.X, Player.Y, PlayerBody.HalfSize, IsBlocked)) return;
             Log.Warn("The saved position is blocked, moving to the front door", new { x = Player.X, y = Player.Y }, null, PlayerChunk);
             Player.X = _map.Home.DoorX + 0.5f;
@@ -98,7 +102,8 @@ namespace HollowChoir.Game
         void PlaceCamera()
         {
             Camera camera = Session.Camera;
-            float artHeight = 2 * Session.CameraSize / HalfTileOnScreen * PixelArt.PixelsPerUnit;
+            // ใช้ความสูงของช่องบนจอชุดเดียวกับใต้ดิน ทั้งสองแผนที่จึงเห็นจำนวนช่องเท่ากัน
+            float artHeight = Session.Iso.ScreenHeightInArtPixels(Session.CameraSize, PixelArt.PixelsPerUnit);
             int zoom = Mathf.Max(1, Mathf.RoundToInt(camera.pixelRect.height / artHeight));
             float pixel = 1f / (zoom * PixelArt.PixelsPerUnit);
             Vector3 feet = SurfaceView.ToScene(Player.X, Player.Y);
@@ -106,11 +111,33 @@ namespace HollowChoir.Game
             feet.y = Mathf.Round(feet.y / pixel) * pixel;
             Player.Place(feet, Quaternion.identity, new Vector3(1, 1, 1));
 
+            // กล้องตามผู้เล่นแบบหน่วง แล้วค่อยปัดลงตารางพิกเซล ภาพพิกเซลจึงไม่สั่น
+            Vector3 center = _snapCamera ? SnapCamera(feet) : Session.Iso.Follow(feet, Time.deltaTime);
+            center.x = Mathf.Round(center.x / pixel) * pixel;
+            center.y = Mathf.Round(center.y / pixel) * pixel;
+
             // จอที่กว้างหรือสูงเป็นเลขคี่มีกลางจออยู่กลางพิกเซล ต้องเลื่อนครึ่งพิกเซลให้ขอบภาพตรงกับขอบพิกเซล
             float shiftX = Mathf.RoundToInt(camera.pixelRect.width) % 2 * pixel / 2, shiftY = Mathf.RoundToInt(camera.pixelRect.height) % 2 * pixel / 2;
             camera.orthographicSize = camera.pixelRect.height * pixel / 2;
-            camera.transform.SetPositionAndRotation(new Vector3(feet.x + shiftX, feet.y + 1 + shiftY, -CameraDistance), Quaternion.identity);
+            camera.transform.SetPositionAndRotation(new Vector3(center.x + shiftX, center.y + 1 + shiftY, -CameraDistance), Quaternion.identity);
             Shader.SetGlobalVector(PlayerProperty, new Vector4(feet.x, feet.y + PlayerCenterHeight, feet.z, SeeThroughRadius));
+            PlaceLantern(feet);
+        }
+
+        /// <summary>ตอนเพิ่งมาถึงแผนที่นี้หรือเซฟย้ายที่ กล้องต้องอยู่ที่ตัวละครทันที ไม่ใช่ค่อย ๆ ไหลตามมา</summary>
+        Vector3 SnapCamera(Vector3 feet)
+        {
+            _snapCamera = false;
+            Session.Iso.Snap(feet);
+            return feet;
+        }
+
+        /// <summary>กลางคืนมืดจนมองไม่เห็นทาง ถ้าผู้เล่นถือตะเกียงอยู่</summary>
+        void PlaceLantern(Vector3 feet)
+        {
+            CameraConfig config = Session.Iso.Config;
+            float radius = config.lanternAtNight && Session.Clock.Daylight < NightThreshold ? config.lantern.radius : 0;
+            SetLantern(new Vector3(feet.x, feet.y + LanternHeight, feet.z), radius);
         }
 
         void SetDaylight()
