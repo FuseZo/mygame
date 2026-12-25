@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using HollowChoir.Game;
 using HollowChoir.Logging;
+using HollowChoir.Progression;
 using HollowChoir.World;
 using NUnit.Framework;
 using UnityEngine;
@@ -358,7 +359,7 @@ namespace HollowChoir.Tests
                 return message;
             }
 
-            Assert.That(Problem(s => s.version = 3), Does.Contain("version 3 is not supported"));
+            Assert.That(Problem(s => s.version = WorldSave.CurrentVersion + 1), Does.Contain("version " + (WorldSave.CurrentVersion + 1) + " is not supported"));
             Assert.That(Problem(s => s.worldSeed = 5), Does.Contain("belongs to world seed 5"));
             Assert.That(Problem(s => s.items[0].count = -1), Does.Contain("items are damaged"));
             Assert.That(Problem(s => s.chunks.Last().tiles[0] = 1024), Does.Contain("is damaged"));
@@ -366,6 +367,34 @@ namespace HollowChoir.Tests
             Assert.That(Problem(s => s.chunks.Last().edits = new int[0]), Does.Contain("is damaged"));
             Assert.That(Problem(s => s.chunks.Last().x = 999), Does.Contain("chunk (999,"));
             Assert.That(Problem(s => s.blocks[0] = "old_wall"), Does.Contain("no longer has block 'old_wall'"));
+        }
+
+        [Test]
+        public void Skills_SurviveTheSaveFile_AndAnOlderSaveStillLoads()
+        {
+            PlayALittle();
+            Skills progress = SkillTests.TinySkills();
+            Skills.PlayerSkills mine = progress.Of(0);
+            for (int i = 0; i < 26; i++) mine.Award("dig:rock", new ChunkCoord(0, 0));
+            string problem;
+            mine.TryChoose("sharp_pick", new ChunkCoord(0, 0), out problem);
+
+            string json = JsonUtility.ToJson(WorldSave.Create(_ground, "abc", _farm, _clock, _items, false, 0, 0, progress));
+
+            var reloaded = JsonUtility.FromJson<WorldSave>(json);
+            Assert.That(reloaded.skills.Length, Is.EqualTo(1), "ทักษะเก็บแยกต่อผู้เล่นหนึ่งคน");
+            Skills after = SkillTests.TinySkills();
+            reloaded.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), after);
+            Assert.That(after.Of(0).Level("stone"), Is.EqualTo(5));
+            Assert.That(after.Of(0).Chosen, Does.Contain("sharp_pick"));
+
+            // เซฟที่เก็บก่อนมีระบบเลเวลต้องเปิดต่อได้ ทุกคนเริ่มเลเวล 1
+            var older = JsonUtility.FromJson<WorldSave>(json);
+            older.version = WorldSave.BeforeSkills;
+            older.skills = null;
+            Skills late = SkillTests.TinySkills();
+            older.Restore(Ground(), SurfaceTests.NewFarm(), new WorldClock(10), new Inventory(), late);
+            Assert.That(late.Of(0).Level("stone"), Is.EqualTo(1));
         }
 
         [Test]

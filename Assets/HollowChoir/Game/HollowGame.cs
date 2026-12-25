@@ -38,6 +38,10 @@ namespace HollowChoir.Game
         float _nextSave;
         Vector2Int _input;
         bool _craftingOpen;
+        bool _skillsOpen;
+        HollowChoir.Progression.Skills _progress;
+        string _bossGates = "";
+        int _levelsSeen;
 
         void Start()
         {
@@ -67,6 +71,7 @@ namespace HollowChoir.Game
 
             if (!TryLoad("HollowChoirPlaceholder", out Shader blocks) || !TryLoad("HollowChoirSprite", out Shader sprites) || !TryLoad(PixelArt.AtlasName, out Texture2D atlas)) return false;
             if (!CameraLoader.TryCreateCamera(out CameraConfig cameraConfig)) return false;
+            if (!SkillLoader.TryCreateSkills(out _progress)) return false;
 
             Stopwatch watch = Stopwatch.StartNew();
             if (!UndergroundLoader.TryCreateGround(worldSeed, out _ground, out _mapVersion)) return false;
@@ -83,7 +88,7 @@ namespace HollowChoir.Game
             camera.farClipPlane = CameraRange;
             camera.clearFlags = CameraClearFlags.SolidColor;
             var spriteMaterial = new Material(sprites) { mainTexture = atlas };
-            _session = new PlaySession(camera, new GameCamera(cameraConfig), cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
+            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
             _surface = new SurfacePlay(_session, _farm, spriteMaterial, transform);
             _underground = new UndergroundPlay(_session, _ground, loadRadius, new Material(blocks), spriteMaterial, transform);
             _underground.SetVisible(false);
@@ -91,6 +96,7 @@ namespace HollowChoir.Game
             if (save != null) MoveTo(save.onSurface ? (PlayMap)_surface : _underground, save.playerX, save.playerY);
             else MoveTo(_surface, _farm.Map.Home.DoorX + 0.5f, _farm.Map.Home.DoorY + 0.5f);
 
+            RefreshBossGates();
             _nextSave = Time.time + AutosaveSeconds;
             Log.Info("Game ready", new { worldSeed, map = _map.Name, day = clock.Day, milliseconds = watch.ElapsedMilliseconds });
             return true;
@@ -112,7 +118,7 @@ namespace HollowChoir.Game
 
             try
             {
-                save.Restore(_ground, _farm, clock, items);
+                save.Restore(_ground, _farm, clock, items, _progress);
             }
             catch (FormatException ex)
             {
@@ -138,7 +144,7 @@ namespace HollowChoir.Game
         {
             _nextSave = Time.time + AutosaveSeconds;
             PlayerBody player = _session.Player;
-            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y));
+            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress));
         }
 
         void Update()
@@ -150,6 +156,7 @@ namespace HollowChoir.Game
             _session.Player.Walk(input, walkSpeed * Time.deltaTime, _map.IsBlocked);
             _map.Update();
             ReadKeys();
+            CheckSkillChanges();
             if (Time.time >= _nextSave) Save();
         }
 
@@ -188,12 +195,20 @@ namespace HollowChoir.Game
                 PlayerLog.Received("crafting list", new { open = _craftingOpen }, _map.PlayerChunk);
             }
 
-            // ตัวเลขใช้เลือกสิ่งก่อสร้างหรือเมล็ด หรือทำของถ้าเปิดรายการสูตรอยู่
-            int count = _craftingOpen ? _session.Crafting.Config.recipes.Length : _map.ChoiceCount;
+            if (Input.GetKeyDown(KeyCode.K))
+            {
+                _skillsOpen = !_skillsOpen;
+                PlayerLog.Received("skill list", new { open = _skillsOpen }, _map.PlayerChunk);
+            }
+
+            // ตัวเลขใช้เลือกความสามารถที่ค้างอยู่ ถ้าไม่มีก็ใช้เลือกสิ่งก่อสร้างหรือเมล็ดเหมือนเดิม
+            var choices = _skillsOpen ? _session.Mine.PendingChoice(out _ , out _) : new HollowChoir.Progression.SkillConfig.Ability[0];
+            int count = _craftingOpen ? _session.Crafting.Config.recipes.Length : Math.Max(choices.Length, _map.ChoiceCount);
             for (int i = 0; i < count && i < 9; i++)
             {
                 if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
                 if (_craftingOpen) Craft(i);
+                else if (choices.Length > 0 && i < choices.Length) ChooseAbility(choices[i]);
                 else _map.Choose(i);
             }
         }
@@ -232,17 +247,81 @@ namespace HollowChoir.Game
             Log.Info("Player is on a map", new { map = map.Name, x = _session.Player.X, y = _session.Player.Y, day = _session.Clock.Day });
         }
 
+        /// <summary>เลือกความสามารถหนึ่งจากสองที่ค้างอยู่ หัวข้อ 4</summary>
+        void ChooseAbility(HollowChoir.Progression.SkillConfig.Ability ability)
+        {
+            if (_session.Mine.TryChoose(ability.id, _map.PlayerChunk, out string problem))
+            {
+                _session.Message = "Chosen " + ability.name + ": " + ability.text;
+                RefreshBossGates();
+            }
+            else _session.Message = problem;
+        }
+
+        /// <summary>เลเวลขึ้น = ต้องตรวจเงื่อนไขบอสใหม่ และ log ตามกฎระบบเกมข้อ 4</summary>
+        void CheckSkillChanges()
+        {
+            if (_session.LevelChanges == _levelsSeen) return;
+            _levelsSeen = _session.LevelChanges;
+            RefreshBossGates();
+        }
+
+        void RefreshBossGates()
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (HollowChoir.Progression.SkillConfig.BossGate gate in _progress.Config.bosses)
+            {
+                bool ok = _session.Mine.CanFight(gate.id, _map.PlayerChunk, out string problem);
+                text.Append('\n').Append(gate.id).Append(": ").Append(ok ? "พร้อมสู้" : problem);
+            }
+            _bossGates = text.ToString();
+        }
+
         void Craft(int recipe)
         {
             string item = _session.Crafting.Config.recipes[recipe].item;
             PlayerLog.Received("craft input", new { item }, _map.PlayerChunk);
-            _session.Message = _session.Crafting.TryCraft(recipe, _map.IsNear, _session.Items, _map.PlayerChunk, out string problem) ? "Made " + item : "Cannot make " + item + ": " + problem;
+            if (!_session.Crafting.TryCraft(recipe, _map.IsNear, _session.Items, _map.PlayerChunk, out string problem))
+            {
+                _session.Message = "Cannot make " + item + ": " + problem;
+                return;
+            }
+
+            // สายตีเหล็กเก่งขึ้นทุกครั้งที่ทำของสำเร็จ และมีโอกาสได้ของแถมหนึ่งชิ้น
+            HollowChoir.Progression.Skills.XpResult xp = _session.Award("craft:" + item, _map.PlayerChunk);
+            int bonus = xp.Known && _session.RollsExtra(xp.Path) ? 1 : 0;
+            if (bonus > 0) _session.Items.Add(item, bonus);
+            _session.Message = "Made " + item + (bonus > 0 ? " and one extra" : "");
         }
 
         void OnGUI()
         {
             if (_craftingOpen) DrawRecipes();
+            if (_skillsOpen) DrawSkills();
             if (showInfo) DrawInfo();
+        }
+
+        void DrawSkills()
+        {
+            HollowChoir.Progression.Skills.PlayerSkills mine = _session.Mine;
+            var text = new System.Text.StringBuilder("Skills (K: close)\n");
+            foreach (HollowChoir.Progression.SkillConfig.Line line in _progress.Config.lines)
+            {
+                text.Append(line.name).Append(":  ");
+                text.Append(string.Join("   ", line.paths.Select(path => path.name + " Lv" + mine.Level(path.id))));
+                text.Append('\n');
+            }
+
+            HollowChoir.Progression.SkillConfig.Ability[] choices = mine.PendingChoice(out string choicePath, out int choiceLevel);
+            if (choices.Length > 0)
+            {
+                text.Append('\n').Append("เลือกความสามารถของ ").Append(_session.PathName(choicePath)).Append(" เลเวล ").Append(choiceLevel).Append(":\n");
+                for (int i = 0; i < choices.Length; i++) text.Append((char)('1' + i)).Append(". ").Append(choices[i].name).Append(" — ").Append(choices[i].text).Append('\n');
+            }
+
+            text.Append("\nBosses:").Append(_bossGates);
+            string panel = text.ToString();
+            DrawBox(panel, (Screen.width - 560) / 2, Screen.height - TextHeight(panel, 560) - 16, 560, TextHeight(panel, 560));
         }
 
         void DrawRecipes()
@@ -269,6 +348,7 @@ namespace HollowChoir.Game
             string text = "Day " + clock.Day + "  " + clock.Hour.ToString("00") + ":" + clock.Minute.ToString("00") + "  " + _map.Name + "     " + use
                 + "\n" + _map.Help + "     C: craft"
                 + "\nItems: " + (items == "" ? "-" : items)
+                + "\n" + _session.SkillSummary() + "     K: skills"
                 + "\n" + _map.Choices
                 + "\n" + _session.Message
                 + "\n\n" + _map.Details

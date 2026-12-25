@@ -190,15 +190,25 @@ namespace HollowChoir.Game
                 return;
             }
 
-            _digSeconds += Time.deltaTime * tool.speed;
+            Session.TrackTime("dig:" + rule.id, Time.deltaTime, PlayerChunk);
+            _digSeconds += Time.deltaTime * tool.speed * (Session.Mine?.DigSpeed() ?? 1);
             float done = Mathf.Min(1, _digSeconds / rule.seconds);
             _progress.position = new Vector3(tile.x + 0.5f, PlaceholderLook.HeightOf(ground), tile.y + 0.5f);
             _progress.localScale = new Vector3(done, 1, done);
             if (done < 1) return;
 
             _view.Refresh(_ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items));
-            Session.Message = "+" + rule.amount + " " + rule.item;
+            HollowChoir.Progression.Skills.XpResult xp = Session.Award("dig:" + rule.id, PlayerChunk);
+            int extra = xp.Known && Session.RollsExtra(xp.Path) ? ExtraItem(rule.item) : 0;
+            Session.Message = "+" + (rule.amount + extra) + " " + rule.item;
             _digging = null;
+        }
+
+        /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น</summary>
+        int ExtraItem(string item)
+        {
+            Session.Items.Add(item, 1);
+            return 1;
         }
 
         public override void Choose(int choice)
@@ -232,6 +242,7 @@ namespace HollowChoir.Game
             if (_ground.TryBuild(tile.x, tile.y, ground, _block, Player.IsStandingOn(tile), Session.Items, out string problem))
             {
                 _view.Refresh(new[] { (tile.x, tile.y) });
+                Session.Award("build:" + block, PlayerChunk);
                 Session.Message = "Built " + block;
             }
             else
