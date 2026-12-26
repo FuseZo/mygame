@@ -26,15 +26,17 @@ namespace HollowChoir.Game
             ground = null;
             if (!TryCreateWorld(worldSeed, out UndergroundWorld world, out mapVersion)) return false;
             if (!TryRead("digging.json", out DiggingConfig digging)) return false;
+            if (!TryRead("loot.json", out LootConfig loot)) return false;
 
             try
             {
-                ground = new EditedUnderground(world, digging);
+                // ตารางของสุ่มไม่ทำให้แผนที่เปลี่ยน จึงไม่อยู่ใน mapVersion เซฟเดิมยังใช้ได้เมื่อปรับอัตราตก
+                ground = new EditedUnderground(world, digging, new LootRules(loot));
                 return true;
             }
             catch (Exception ex)
             {
-                Log.Error("Cannot use digging.json", new { digging = JsonUtility.ToJson(digging) }, ex);
+                Log.Error("Cannot use digging.json or loot.json", new { digging = JsonUtility.ToJson(digging), loot = JsonUtility.ToJson(loot) }, ex);
                 return false;
             }
         }

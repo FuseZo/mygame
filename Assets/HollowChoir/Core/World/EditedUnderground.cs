@@ -20,10 +20,16 @@ namespace HollowChoir.World
 
         public DiggingConfig Config { get; }
 
+        /// <summary>ตารางของจาก loot.json null = ยังไม่มี ให้ใช้ item/amount ใน digging.json แทน (หัวข้อ 10 ขั้น F)</summary>
+        public LootRules Loot { get; }
+
+        /// <summary>ของที่สุ่มได้จากการขุดครั้งล่าสุด ใช้พิมพ์บนจอ เรียกจาก main thread เท่านั้น</summary>
+        public List<KeyValuePair<string, int>> LastGrant { get; private set; } = new List<KeyValuePair<string, int>>();
+
         public UndergroundEdits Edits { get; }
 
         /// <exception cref="ArgumentException">digging.json ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
-        public EditedUnderground(UndergroundWorld world, DiggingConfig config)
+        public EditedUnderground(UndergroundWorld world, DiggingConfig config, LootRules loot = null)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
             List<string> problems = config.Validate(world);
@@ -31,6 +37,7 @@ namespace HollowChoir.World
 
             World = world;
             Config = config;
+            Loot = loot;
             _size = world.Config.chunkSize;
             _rules = config.dig.ToDictionary(rule => rule.id);
             Edits = new UndergroundEdits(_size);
@@ -85,7 +92,8 @@ namespace HollowChoir.World
                     if (ore != MacroTile.None && !Edits.At(partX, partY).Cleared) tier = Math.Max(tier, _rules[World.Config.ores[ore].id].tier);
                 }
 
-                return new DiggingConfig.Dig { id = rule.id, tier = tier, seconds = rule.seconds, item = rule.item, amount = rule.amount };
+                // ต้องลอก loot มาด้วย ไม่งั้นกล่องและซากจะกลับไปใช้จำนวนตายตัวใน digging.json หัวข้อ 10 ขั้น F
+                return new DiggingConfig.Dig { id = rule.id, tier = tier, seconds = rule.seconds, item = rule.item, amount = rule.amount, loot = rule.loot };
             }
 
             if (ground.Macro.Terrain != TerrainKind.Rock) return null;
@@ -95,7 +103,8 @@ namespace HollowChoir.World
         /// <summary>ขุดช่องนี้ออก วัตถุหลายช่องหายไปทั้งชิ้น และแร่ที่อยู่ใต้วัตถุก็ได้ด้วย</summary>
         /// <returns>ทุกช่องที่เปลี่ยน ใช้วาดภาพใหม่</returns>
         /// <exception cref="InvalidOperationException">ช่องนี้ไม่มีอะไรให้ขุด หรือเครื่องมือ tier ต่ำเกินไป ให้ตรวจจาก RuleFor ก่อน</exception>
-        public List<(int x, int y)> Dig(int x, int y, GroundTile ground, int toolTier, Inventory items)
+        /// <param name="drops">ของที่ใส่กระเป๋าไม่ลงจะหล่นตรงนี้ null = ของที่ใส่ไม่ลงจะหายไป (โหมดทดสอบ)</param>
+        public List<(int x, int y)> Dig(int x, int y, GroundTile ground, int toolTier, Inventory items, GroundDrops drops = null)
         {
             ChunkCoord chunk = ChunkCoord.Containing(x, y, _size);
             DiggingConfig.Dig rule = RuleFor(x, y, ground);
@@ -117,14 +126,15 @@ namespace HollowChoir.World
                     if (edit.Cleared) continue; // เกิดได้เมื่อไฟล์แผนที่ถูกแก้หลังเซฟ แล้ววัตถุใหม่มาทับที่ที่เคยขุด
 
                     byte ore = World.MacroAt(partX, partY).Ore;
-                    if (ground.Tile.IsObject && ore != MacroTile.None) Give(_rules[World.Config.ores[ore].id], items);
+                    if (ground.Tile.IsObject && ore != MacroTile.None) Give(_rules[World.Config.ores[ore].id], items, drops, partX, partY, chunk);
                     Edits.Set(partX, partY, new TileEdit(true, edit.Block));
                     changed.Add((partX, partY));
                 }
             }
 
-            Give(rule, items);
-            Log.Info("Dug", new { x, y, rule.id, tiles = changed.Count, rule.item, rule.amount, total = items.Count(rule.item) }, chunk);
+            LastGrant = Give(rule, items, drops, x, y, chunk);
+            List<KeyValuePair<string, int>> granted = LastGrant;
+            Log.Info("Dug", new { x, y, rule.id, rule.loot, tiles = changed.Count, got = string.Join(" ", granted.Select(pair => pair.Key + " " + pair.Value)), total = items.Count(rule.item) }, chunk);
             return changed;
         }
 
@@ -229,9 +239,33 @@ namespace HollowChoir.World
             return World.Tiles[World.Tiles.PaletteFor(macro).Fallback];
         }
 
-        static void Give(DiggingConfig.Dig rule, Inventory items)
+        /// <summary>
+        /// ให้ของที่ขุดได้ หัวข้อ 10 ขั้น F: ถ้า rule อ้างถึงตาราง loot ให้สุ่มจากตารางนั้น
+        /// ส่วนที่ใส่กระเป๋าไม่ลงจะหล่นบนช่องที่ขุด ไม่ได้หายไป
+        /// </summary>
+        /// <returns>รายการของที่สุ่มได้ (ก่อนยัดกระเป๋า) ใช้เขียน log</returns>
+        List<KeyValuePair<string, int>> Give(DiggingConfig.Dig rule, Inventory items, GroundDrops drops, int x, int y, ChunkCoord chunk)
         {
-            items.Add(rule.item, rule.amount);
+            List<KeyValuePair<string, int>> granted = Roll(rule, x, y);
+            foreach (KeyValuePair<string, int> pair in granted)
+            {
+                int left = items == null ? pair.Value : items.Add(pair.Key, pair.Value);
+                if (left > 0 && drops != null) drops.Drop(false, x, y, pair.Key, left, chunk);
+            }
+
+            return granted;
+        }
+
+        /// <summary>
+        /// สุ่มของจากตารางหรือใช้ค่าตายตัวใน digging.json
+        /// seed ผูกกับ worldSeed + ตำแหน่ง + รุ่นการแก้แผนที่ การขุดช่องเดิมซ้ำจึงได้ของต่างกัน และ load ซ้ำได้ผลเดิม
+        /// </summary>
+        List<KeyValuePair<string, int>> Roll(DiggingConfig.Dig rule, int x, int y)
+        {
+            if (rule.loot != null && Loot != null && Loot.Has(rule.loot))
+                return Loot.Roll(rule.loot, World.WorldSeed, rule.id + ":" + x + "," + y, Edits.Version);
+
+            return new List<KeyValuePair<string, int>> { new KeyValuePair<string, int>(rule.item, rule.amount) };
         }
     }
 }

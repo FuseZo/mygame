@@ -304,7 +304,13 @@ namespace HollowChoir.Tests
             farm.Placed.Restore(new[] { new FarmSave.Placed { x = land.x, y = land.y, block = "stone_wall" } });
 
             MeshData mesh = SurfaceView.Builds(farm);
-            Assert.That(mesh.Vertices.Count, Is.EqualTo(12), "ก้อนหนึ่งช่อง = ฝาบน 1 + ด้าน 2 = สามแผ่น");
+            Assert.That(mesh.Vertices.Count, Is.EqualTo(16), "ก้อนหนึ่งช่อง = ตะกอนพื้น 1 + ผนัง 2 + ฝาบน 1 = สี่แผ่น");
+            Assert.That(mesh.Triangles.Count % 6, Is.Zero);
+
+            // ฝาบนต้องอยู่สูงกว่าพื้นจริง ไม่งั้นจะแบนเป็นแผ่น (อาการที่เจ้าของโปรเจกต์เห็น)
+            float baseY = mesh.Vertices[0].y, capLowest = Mathf.Min(Mathf.Min(mesh.Vertices[12].y, mesh.Vertices[13].y), Mathf.Min(mesh.Vertices[14].y, mesh.Vertices[15].y));
+            Assert.That(capLowest - baseY, Is.GreaterThanOrEqualTo(0.5f), "ฝาบนของก้อนต้องถูกยกขึ้น ไม่ใช่วาดแหมอบกับพื้น");
+            Assert.That(Mathf.Max(mesh.Vertices[14].y, mesh.Vertices[15].y) - baseY, Is.GreaterThan(1f), "ก้อนต้องกินที่แนวตั้งมากกว่าความสูงของช่อง iso ตัวเอง");
             for (int corner = 0; corner + 2 < mesh.Triangles.Count; corner += 3)
             {
                 Vector3 a = mesh.Vertices[mesh.Triangles[corner]];

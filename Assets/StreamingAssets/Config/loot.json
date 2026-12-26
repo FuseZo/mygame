@@ -1,0 +1,71 @@
+{
+    "tables": [
+        {
+            "id": "copper_vein",
+            "rolls": 1,
+            "entries": [
+                { "item": "copper", "count": 1, "weight": 55 },
+                { "item": "copper", "count": 2, "weight": 33 },
+                { "item": "copper", "count": 3, "weight": 8 },
+                { "item": "lamp_oil", "count": 1, "weight": 4 }
+            ]
+        },
+        {
+            "id": "iron_vein",
+            "rolls": 1,
+            "entries": [
+                { "item": "iron", "count": 1, "weight": 62 },
+                { "item": "iron", "count": 2, "weight": 28 },
+                { "item": "iron", "count": 3, "weight": 6 },
+                { "item": "scrap", "count": 1, "weight": 4 }
+            ]
+        },
+        {
+            "id": "echo_vein",
+            "rolls": 1,
+            "entries": [
+                { "item": "echo_crystal", "count": 1, "weight": 70 },
+                { "item": "echo_crystal", "count": 2, "weight": 22 },
+                { "item": "mushroom", "count": 2, "countMax": 4, "weight": 8 }
+            ]
+        },
+        {
+            "id": "crate",
+            "rolls": 2,
+            "entries": [
+                { "item": "scrap", "count": 1, "countMax": 3, "weight": 46 },
+                { "item": "lamp_oil", "count": 1, "countMax": 2, "weight": 24 },
+                { "item": "iron", "count": 1, "countMax": 3, "weight": 18 },
+                { "item": "wheat_seed", "count": 1, "countMax": 2, "weight": 12 }
+            ]
+        },
+        {
+            "id": "wreck",
+            "rolls": 3,
+            "entries": [
+                { "item": "scrap", "count": 2, "countMax": 4, "weight": 48 },
+                { "item": "iron", "count": 1, "countMax": 3, "weight": 26 },
+                { "item": "lamp_oil", "count": 1, "weight": 14 },
+                { "item": "watering_can", "count": 1, "weight": 7 },
+                { "item": "hoe", "count": 1, "weight": 5 }
+            ]
+        },
+        {
+            "id": "bell",
+            "rolls": 2,
+            "entries": [
+                { "item": "copper", "count": 2, "countMax": 4, "weight": 70 },
+                { "item": "echo_crystal", "count": 1, "weight": 16 },
+                { "item": "workbench", "count": 1, "weight": 14 }
+            ]
+        },
+        {
+            "id": "statue",
+            "rolls": 1,
+            "entries": [
+                { "item": "stone", "count": 2, "countMax": 4, "weight": 84 },
+                { "item": "echo_crystal", "count": 1, "weight": 16 }
+            ]
+        }
+    ]
+}

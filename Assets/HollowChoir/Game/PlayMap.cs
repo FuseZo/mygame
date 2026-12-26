@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HollowChoir.Survival;
 using HollowChoir.World;
@@ -25,12 +26,14 @@ namespace HollowChoir.Game
         public readonly Inventory Items;
         public readonly Crafting Crafting;
         public readonly PlayerBody Player;
+        /// <summary>ของที่ตกอยู่บนพื้นของทั้งสองแผนที่ หัวข้อ 10 ขั้น F</summary>
+        public readonly GroundDrops Drops;
         /// <summary>ข้อความล่าสุดที่แสดงให้ผู้เล่นเห็น</summary>
         public string Message = "";
 
         readonly float _baseReach;
 
-        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.SurvivalState survival, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player)
+        public PlaySession(Camera camera, GameCamera iso, HollowChoir.Progression.Skills skills, HollowChoir.Survival.SurvivalState survival, float cameraSize, float reach, WorldClock clock, Inventory items, Crafting crafting, PlayerBody player, GroundDrops drops = null)
         {
             Camera = camera;
             Skills = skills;
@@ -42,6 +45,7 @@ namespace HollowChoir.Game
             Items = items;
             Crafting = crafting;
             Player = player;
+            Drops = drops;
         }
 
         /// <summary>เมาส์อยู่เหนือแถบของหรือแผง UI เกมจะไม่ขุด วาง ปลูก ให้ UI กินคลิกก่อน</summary>
@@ -256,6 +260,35 @@ namespace HollowChoir.Game
 
         /// <summary>เรียกทุกเฟรมหลังตัวละครเดินแล้ว</summary>
         public abstract void Update();
+
+        /// <summary>แผนที่นี้คือข้างบนหรือข้างล่าง ใช้กำกับตำแหน่งของที่ตกพื้น หัวข้อ 10 ขั้น F</summary>
+        protected abstract bool OnSurfaceMap { get; }
+
+        int _pickupTileX = int.MinValue;
+        int _pickupTileY = int.MinValue;
+        int _pickupVersion = -1;
+
+        /// <summary>
+        /// เดินทับของที่ตกอยู่ในรัศมีแล้วเก็บเข้ากระเป๋า หัวข้อ 10 ขั้น F เรียกทุกเฟรมหลังตัวละครเดิน
+        /// ทำเฉพาะตอนที่ย้ายช่องหรือมีของตกใหม่ จึงไม่ต้องไล่ดูทั้งรายการทุกเฟรม
+        /// </summary>
+        public void CollectDrops()
+        {
+            GroundDrops drops = Session.Drops;
+            if (drops == null) return;
+
+            int x = Mathf.FloorToInt(Player.X), y = Mathf.FloorToInt(Player.Y);
+            if (x == _pickupTileX && y == _pickupTileY && drops.Version == _pickupVersion) return;
+            _pickupTileX = x;
+            _pickupTileY = y;
+            _pickupVersion = drops.Version;
+            if (drops.Count == 0) return;
+
+            List<KeyValuePair<string, int>> taken = drops.Pickup(OnSurfaceMap, x, y, Session.Items, PlayerChunk);
+            if (taken.Count == 0) return;
+            _pickupVersion = drops.Version;
+            Session.Message = "Picked up " + string.Join(", ", taken.Select(pair => "+" + pair.Value + " " + pair.Key));
+        }
 
         /// <summary>มีสิ่งก่อสร้าง id นี้อยู่ในระยะเอื้อมหรือไม่</summary>
         public abstract bool IsNear(string block);

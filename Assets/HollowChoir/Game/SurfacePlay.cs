@@ -55,7 +55,8 @@ namespace HollowChoir.Game
 
         public override string Details => "Player " + Describe(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y))
             + "\nMouse  " + (Target is Vector2Int target ? Describe(target.x, target.y) + (TargetInReach ? "" : "  (too far)") : "-")
-            + "\nWay down " + DistanceTo(_map.WayDown) + " tiles away     Home " + DistanceTo(_map.Home) + " tiles away";
+            + "\nWay down " + DistanceTo(_map.WayDown) + " tiles away     Home " + DistanceTo(_map.Home) + " tiles away"
+            + "\nGround " + (Session.Drops == null ? "-" : Session.Drops.Near(true, Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)).Sum(stack => stack.count) + " pieces near hand");
 
         public override UseKind UseHere => DistanceTo(_map.WayDown) < 1 ? UseKind.GoDown
             : TileMovement.DistanceToArea(Player.X, Player.Y, _map.Home.DoorX, _map.Home.DoorY, 2, 1) <= 0.5f ? UseKind.Sleep
@@ -72,6 +73,8 @@ namespace HollowChoir.Game
             _farm = farm;
             _map = farm.Map;
             _view = new SurfaceView(farm, sprites, blocks, Root);
+            _view.Rules = session.Items == null ? null : session.Items.Rules;
+            _view.Drops = session.Drops;
             _outlineNear = Mark(PixelArt.OutlineNear);
             _outlineFar = Mark(PixelArt.OutlineFar);
             _outline = UndergroundView.CreateObject("Target outline", _outlineNear, sprites, Root);
@@ -90,6 +93,17 @@ namespace HollowChoir.Game
             _view.RefreshAll();
         }
 
+        int _drawnDrops = -1;
+
+        /// <summary>กองของบนพื้นถูกวาดรวมกับก้อนที่วางไว้ จึงต้องวาดใหม่เมื่อรายการของเปลี่ยน หัวข้อ 10 ขั้น F</summary>
+        void RefreshDrops()
+        {
+            GroundDrops drops = Session.Drops;
+            if (drops == null || drops.Version == _drawnDrops) return;
+            _drawnDrops = drops.Version;
+            _view.RefreshBuilds();
+        }
+
         public override void Enter()
         {
             _working = null;
@@ -100,9 +114,12 @@ namespace HollowChoir.Game
             Player.Y = _map.Home.DoorY + 0.5f;
         }
 
+        protected override bool OnSurfaceMap => true;
+
         public override void Update()
         {
             PlaceCamera();
+            RefreshDrops();
             SetDaylight();
             FindTarget();
             Work();
@@ -273,13 +290,15 @@ namespace HollowChoir.Game
 
             // ต้องอ่านก่อนเก็บเกี่ยว เพราะเก็บแล้วช่องจะว่าง
             string crop = job.Kind == FarmJobKind.Harvest ? _farm.CropAt(tile.x, tile.y)?.id : null;
-            Session.Message = _farm.Do(tile.x, tile.y, Session.Items, Session.Held ?? "");
+            Session.Message = _farm.Do(tile.x, tile.y, Session.Items, Session.Held ?? "", Session.Drops);
             _view.Refresh(tile.x, tile.y);
 
             HollowChoir.Progression.Skills.XpResult xp = Session.Award(FarmAction(job.Kind), PlayerChunk);
-            if (crop != null && xp.Known && Session.RollsExtra(xp.Path) && Session.Items.CanFit(crop, 1))
+            if (crop != null && xp.Known && Session.RollsExtra(xp.Path))
             {
-                Session.Items.Add(crop, 1);
+                // ของที่ล้นกระเป๋าตกอยู่บนช่องที่เก็บเกี่ยว ไม่ได้หายไป (หัวข้อ 10 ขั้น F)
+                int left = Session.Items.Add(crop, 1);
+                if (left > 0 && Session.Drops != null) Session.Drops.Drop(true, tile.x, tile.y, crop, left, PlayerChunk);
                 Session.Message += ", and one extra " + crop;
             }
             _working = null;
@@ -313,7 +332,7 @@ namespace HollowChoir.Game
             _built = (tile.x, tile.y);
 
             string taken = _farm.Placed.IdAt(tile.x, tile.y), problem;
-            bool ok = _farm.Placed.TryRemove(tile.x, tile.y, Session.Items, out problem);
+            bool ok = _farm.Placed.TryRemove(tile.x, tile.y, Session.Items, out problem, Session.Drops);
             PlayerLog.Received("surface build", new { tile, taken, problem }, PlayerChunk);
             Session.Message = ok ? "Took the " + taken + " back into your bag" : "Cannot take the " + taken + ": " + problem;
             if (ok) _view.RefreshBuilds();

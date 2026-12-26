@@ -33,6 +33,17 @@ namespace HollowChoir.World
             public int[] edits;
         }
 
+        /// <summary>ของที่ตกอยู่บนพื้น (หัวข้อ 10 ขั้น F) ใส่กระเป๋ามากเกินตอนที่ขุดหรือเก็บเกี่ยว</summary>
+        [Serializable]
+        public sealed class Drop
+        {
+            public int x;
+            public int y;
+            public bool onSurface;
+            public string item;
+            public int count;
+        }
+
         /// <summary>1 = ก่อนมีแผนที่บนดิน ยังอ่านได้ ผู้เล่นอยู่ใต้ดินและเริ่มที่วันแรก</summary>
         public const int BeforeSurface = 1;
         /// <summary>2 = ก่อนมีเลเวลทักษะ ยังอ่านได้ ทุกคนเริ่มเลเวล 1</summary>
@@ -45,7 +56,9 @@ namespace HollowChoir.World
         public const int BeforeLamp = 5;
         /// <summary>6 = ก่อนมีแถบของ ยังอ่านได้ ของถูกเรียงลงช่องเอง</summary>
         public const int BeforeHotbar = 6;
-        public const int CurrentVersion = 7;
+        /// <summary>7 = ก่อนมีของตกพื้นและตารางของสุ่ม ยังอ่านได้ ของที่หายไปตอนกระเป๋าเต็มไม่กลับมาจากความตาย</summary>
+        public const int BeforeLoot = 7;
+        public const int CurrentVersion = 8;
 
         public int version;
         public long worldSeed;
@@ -68,13 +81,15 @@ namespace HollowChoir.World
         public VitalsSave[] vitals = new VitalsSave[0];
         public HungerSave[] hunger = new HungerSave[0];
         /// <summary>ช่องที่เลือกไว้ในแถบของ หัวข้อ 10 ขั้น E บวกหนึ่ง 0 = ไม่เคยเลือก</summary>
+        /// <summary>ของที่ตกอยู่ตามพื้น หัวข้อ 10 ขั้น F เซฟรุ่นก่อนไม่มี ปล่อยให้พื้นโล่ง</summary>
+        public Drop[] drops = new Drop[0];
         public int selected;
         /// <summary>เชื้อเพลิงตะเกียงเหลือเท่าไร หัวข้อ 9 ขั้น C</summary>
         public LampSave[] lamp = new LampSave[0];
         /// <summary>ความระแวงที่สะสมไว้ หัวข้อ 9 ขั้น D</summary>
         public DarknessSave[] dread = new DarknessSave[0];
 
-        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY, Skills progress = null, SurvivalState survival = null)
+        public static WorldSave Create(EditedUnderground ground, string mapVersion, Farm farm, WorldClock clock, Inventory items, bool onSurface, float playerX, float playerY, Skills progress = null, SurvivalState survival = null, GroundDrops drops = null)
         {
             var chunks = new List<Chunk>();
             foreach (KeyValuePair<ChunkCoord, TileEdit[]> chunk in ground.Edits.Chunks.OrderBy(c => c.Key.Y).ThenBy(c => c.Key.X))
@@ -108,7 +123,8 @@ namespace HollowChoir.World
                 blocks = Array.ConvertAll(ground.Config.blocks, block => block.id),
                 chunks = chunks.ToArray(),
                 farm = farm.Save(),
-                skills = progress?.Save() ?? new SkillsSave[0]
+                skills = progress?.Save() ?? new SkillsSave[0],
+                drops = drops?.Save() ?? new Drop[0]
             };
             survival?.WriteTo(save);
             return save;
@@ -116,7 +132,7 @@ namespace HollowChoir.World
 
         /// <summary>นำเซฟมาทับโลกที่ยังไม่มีการแก้ ตรวจทั้งหมดก่อน ถ้าใช้ไม่ได้จะไม่เปลี่ยนอะไรเลย</summary>
         /// <exception cref="FormatException">เซฟเสีย หรือไม่ใช่ของโลกนี้</exception>
-        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory, Skills progress = null, SurvivalState survival = null)
+        public void Restore(EditedUnderground ground, Farm fields, WorldClock clock, Inventory inventory, Skills progress = null, SurvivalState survival = null, GroundDrops drops = null)
         {
             int size = ground.World.Config.chunkSize;
             Require(version >= 1 && version <= CurrentVersion, "version " + version + " is not supported, this game reads versions 1 to " + CurrentVersion);
@@ -147,6 +163,8 @@ namespace HollowChoir.World
 
             clock.Restore(minutes);
             fields.Restore(farm, clock.Mornings);
+            // เซฟก่อนขั้น F ไม่มีรายการของตกพื้น พื้นจึงโล่ง (ของเดิมที่หายไปตอนกระเป๋าเต็มถือว่าเสียไปจริง)
+            drops?.Restore(version >= CurrentVersion ? this.drops : null, worldSeed);
             foreach (Chunk chunk in chunks)
                 for (int i = 0; i < chunk.tiles.Length; i++)
                     ground.Edits.Set(chunk.x * size + chunk.tiles[i] % size, chunk.y * size + chunk.tiles[i] / size,
