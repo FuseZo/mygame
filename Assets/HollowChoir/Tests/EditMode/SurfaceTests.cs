@@ -98,7 +98,8 @@ namespace HollowChoir.Tests
                 return hash;
             }
 
-            Assert.That(Hash(Seed), Is.EqualTo(1260947583u));
+            // ค่านี้เปลี่ยนใน playtest รอบสอง (หัวข้อ 10) เมื่อขยายหมู่บ้าน radius 18->24, houses 6->12, field 14x9->20x12
+            Assert.That(Hash(Seed), Is.EqualTo(3266946364u));
             Assert.That(Hash(Seed + 1), Is.Not.EqualTo(Hash(Seed)));
         }
 

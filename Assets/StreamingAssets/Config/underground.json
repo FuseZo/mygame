@@ -1,10 +1,10 @@
 {
     "worldRadius": 512,
     "chunkSize": 32,
-    "safeRadius": 8,
+    "safeRadius": 4,
     "borderWobble": 28,
     "borderNoise": { "scale": 110, "octaves": 3 },
-    "rockNoise": { "scale": 24, "octaves": 4 },
+    "rockNoise": { "scale": 18, "octaves": 4 },
     "waterNoise": { "scale": 48, "octaves": 3 },
     "biomeNoise": { "scale": 130, "octaves": 3 },
     "zones": [
@@ -14,19 +14,19 @@
         { "id": "mouth", "outerRadius": 512, "biomes": ["living_rift"] }
     ],
     "biomes": [
-        { "id": "shelter", "rock": 0.5, "water": 0.0 },
-        { "id": "tank_roots", "rock": 0.65, "water": 0.04 },
-        { "id": "sunken_bells", "rock": 0.45, "water": 0.18 },
-        { "id": "inverted_city", "rock": 0.6, "water": 0.02 },
-        { "id": "glowing_mushrooms", "rock": 0.5, "water": 0.1 },
-        { "id": "living_rift", "rock": 0.7, "water": 0.06 }
+        { "id": "shelter", "rock": 0.58, "water": 0.0 },
+        { "id": "tank_roots", "rock": 0.74, "water": 0.04 },
+        { "id": "sunken_bells", "rock": 0.6, "water": 0.18 },
+        { "id": "inverted_city", "rock": 0.72, "water": 0.02 },
+        { "id": "glowing_mushrooms", "rock": 0.68, "water": 0.1 },
+        { "id": "living_rift", "rock": 0.78, "water": 0.06 }
     ],
     "ores": [
         { "id": "copper", "zones": ["center", "roots"], "scale": 7, "amount": 0.07 },
         { "id": "iron", "zones": ["roots", "hollow_church"], "scale": 7, "amount": 0.05 },
         { "id": "echo_crystal", "zones": ["mouth"], "scale": 6, "amount": 0.05 }
     ],
-    "route": { "halfWidth": 2, "floorCost": 2, "rockCost": 8, "waterCost": 12 },
+    "route": { "halfWidth": 1, "floorCost": 2, "rockCost": 8, "waterCost": 12 },
     "bosses": [
         { "id": "bell_slime", "zone": "roots", "biome": "sunken_bells", "minDistance": 65, "maxDistance": 120, "arenaRadius": 10 },
         { "id": "gate_warden", "zone": "roots", "biome": "tank_roots", "minDistance": 130, "maxDistance": 185, "arenaRadius": 12 },

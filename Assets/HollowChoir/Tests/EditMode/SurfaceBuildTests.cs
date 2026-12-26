@@ -295,21 +295,57 @@ namespace HollowChoir.Tests
             Assert.Throws<FormatException>(() => save.Check(farm), "ตำแหน่งนอกแผนที่ไม่ต้องมีในไฟล์เซฟ");
         }
 
+        [Test]
+        public void PlacedBlocksAreDrawnWithTheirSideFacesTowardsTheCamera()
+        {
+            SurfaceMap map;
+            Farm farm = GroundFarm(out map);
+            Vector2Int land = Spot(map, SurfaceKind.Grass);
+            farm.Placed.Restore(new[] { new FarmSave.Placed { x = land.x, y = land.y, block = "stone_wall" } });
+
+            MeshData mesh = SurfaceView.Builds(farm);
+            Assert.That(mesh.Vertices.Count, Is.EqualTo(12), "ก้อนหนึ่งช่อง = ฝาบน 1 + ด้าน 2 = สามแผ่น");
+            for (int corner = 0; corner + 2 < mesh.Triangles.Count; corner += 3)
+            {
+                Vector3 a = mesh.Vertices[mesh.Triangles[corner]];
+                Vector3 b = mesh.Vertices[mesh.Triangles[corner + 1]];
+                Vector3 c = mesh.Vertices[mesh.Triangles[corner + 2]];
+                double turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                Assert.That(turn < 0, Is.True, "สามเหลี่ยมที่ " + corner + " ไม่ได้เรียงตามเข็มนาฬิกามองจากหน้าจอ Unity จะ cull ทิ้ง ก้อนจะแบน");
+            }
+        }
+
         // ---- ต้องถือเครื่องมือจริง (คำถามว่าทำไมขุดได้ทั้งที่ไม่ได้ถืออะไร) ----
 
         [Test]
-        public void TierZeroStillDigsByHandButHarderRocksNeedAToolInTheHand()
+        public void NothingIsDiggableWithoutAToolInTheHand()
         {
             Crafting crafting = Craft();
             DiggingConfig digging = Digging();
-            DiggingConfig.Dig byHand = digging.dig.First(rule => rule.tier == 0);
-            DiggingConfig.Dig needsTool = digging.dig.First(rule => rule.tier > 0);
+            DiggingConfig.Dig softest = digging.dig.First(rule => rule.tier == 0);
 
-            Assert.That(crafting.DigProblem(byHand, new Inventory(Rules())), Is.Null, "design: ดินและหินชั้นบนขุดด้วยมือเปล่าได้");
-            Assert.That(crafting.DigProblem(byHand, BagWith("stone", 4)), Is.Null, "ถือหินก็ยังมีมือเปล่า ขุดของ tier 0 ได้");
+            // playtest รอบสอง: มือเปล่าขุดอะไรไม่ได้เลย แม้แต่ของ tier 0 แบบ Minecraft และ Terraria
+            Assert.That(crafting.DigProblem(softest, new Inventory(Rules())), Does.Contain("no pickaxe"),
+                "ไม่มีสิ่วในกระเป๋าต้องบอกให้ไปคราฟต์ ไม่ใช่บอกว่ามือเปล่าขุดได้");
+            Assert.That(crafting.DigProblem(softest, BagWith("stone", 4)), Does.Contain("no pickaxe"), "มีแต่หินในกระเป๋า = ไม่มีสิ่ว ต้องบอกให้ไปคราฟต์");
+            Assert.That(crafting.DigProblem(softest, BagWith("turnip", 2)), Does.Contain("no pickaxe"));
 
-            string problem = crafting.DigProblem(needsTool, BagWith("stone", 4));
-            Assert.That(problem, Does.Contain(needsTool.id).And.Contain("hand"), "ถือหินแล้วขุดของ tier สูงไม่ได้ ต้องบอกให้ถือสิ่ว");
+            // ถือเครื่องมือแล้ว ของ tier 0 คือขุดได้ทันที
+            CraftingConfig.Tool weakest = SurfaceTests.Read<CraftingConfig>("crafting.json").tools.OrderBy(tool => tool.tier).First();
+            Assert.That(crafting.DigProblem(softest, BagWith(weakest.id, 1)), Is.Null, "ถือสิ่วอ่อนสุดก็ขุดของ tier 0 ได้");
+        }
+
+        [Test]
+        public void ANewWorldIsLeftHoldingItsPickaxe()
+        {
+            var items = new Inventory(Rules());
+            Assert.That(items.SelectFirstTool(Rules().IsTool), Is.False, "กระเป๋าเปล่าคือการไม่มีอะไรในมือ");
+
+            foreach (KeyValuePair<string, int> grant in Rules().StartingItems()) items.Add(grant.Key, grant.Value);
+            Assert.That(items.SelectFirstTool(Rules().IsTool), Is.True);
+            Assert.That(Rules().IsTool(items.Held), Is.True, "โลกใหม่ต้องเริ่มด้วยการถือเครื่องมือ ไม่ใช่ช่องแรกที่เป็นหิน");
+            Assert.That(new Crafting(SurfaceTests.Read<CraftingConfig>("crafting.json"), Digging(), SurfaceTests.Read<FarmingConfig>("farming.json"))
+                .DigProblem(Digging().dig.First(rule => rule.tier == 0), items), Is.Null, "กดขุดครั้งแรกต้องได้ผล");
         }
 
         [Test]
@@ -320,6 +356,9 @@ namespace HollowChoir.Tests
             CraftingConfig.Tool weakest = crafting.WeakestToolFor(needsTool.tier);
             Assert.That(needsTool.tier, Is.GreaterThan(0), "ต้องมีของที่ต้องใช้สิ่วใน digging.json");
             Assert.That(crafting.DigProblem(needsTool, BagWith(weakest.id, 1)), Is.Null, "ถือสิ่วที่แข็งพอแล้ว ต้องขุดได้");
+            Assert.That(crafting.DigProblem(needsTool, new Inventory(Rules())), Does.Contain("no pickaxe"));
+            Assert.That(crafting.HasAnyTool(BagWith("stone", 4)), Is.False);
+            Assert.That(crafting.HasAnyTool(BagWith("copper_pickaxe", 1)), Is.True);
 
             // สิ่วที่อ่อนที่สุดใน crafting.json ต้องยังอ่อนเกินสำหรับของชิ้น hardest ถึงจะทดสอบต่อได้
             CraftingConfig.Tool softest = SurfaceTests.Read<CraftingConfig>("crafting.json").tools.OrderBy(tool => tool.tier).First();
@@ -332,11 +371,11 @@ namespace HollowChoir.Tests
         {
             Crafting crafting = Craft();
             Assert.That(crafting.SlowHandsHint(new Inventory(Rules())), Is.Null, "ไม่มีสิ่วในกระเป๋า อย่าเพิ่งชวนถือสิ่ว");
-            Assert.That(crafting.SlowHandsHint(BagWith("stone", 4)), Is.Null, "มีแต่หินในกระเป๋า = มือเปล่าจริง ๆ ไม่มีอะไรให้ถือ");
+            Assert.That(crafting.SlowHandsHint(BagWith("stone", 4)), Is.Null, "มีแต่หินในกระเป๋า = ไม่มีอะไรให้ถือจริง ๆ");
 
             Inventory hasPick = BagWith("stone", 4);
             Assert.That(hasPick.Add("copper_pickaxe", 1), Is.Zero);
-            Assert.That(crafting.SlowHandsHint(hasPick), Does.Contain("copper_pickaxe"), "มีสิ่วในกระเป๋าแต่ไม่ได้ถือ ต้องเตือน");
+            Assert.That(crafting.SlowHandsHint(hasPick), Does.Contain("copper_pickaxe").And.Contain("Hands dig nothing"), "มีสิ่วในกระเป๋าแต่ไม่ได้ถือ ต้องเตือน");
 
             Assert.That(crafting.SlowHandsHint(BagWith("copper_pickaxe", 1)), Is.Null, "ถือสิ่วอยู่แล้ว ไม่ต้องเตือน");
         }
