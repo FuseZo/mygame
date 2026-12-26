@@ -14,6 +14,35 @@ DOTNET_ROOT="${DOTNET_ROOT:-/usr/local/lib/python3.11/dist-packages/dotnetcore2/
 DOTNET="$DOTNET_ROOT/dotnet"
 REFS_DIR="$DOTNET_ROOT/shared/Microsoft.NETCore.App/3.1.23"
 
+# .NET Core 3.1 ต้องการสองอย่างที่เครื่องรุ่นใหม่ไม่มีให้
+# (1) ICU ของ locale และ (2) libssl/libcrypto รุ่น 1.1 ซึ่ง Debian 12 มีแต่รุ่น 3
+# ถ้า sandbox ถูกสร้างใหม่ /tmp จะว่างเปล่า จึง build shim จากใน repo เองทุกครั้งที่ไม่เจอ
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+FAKESSL="${FAKESSL:-/tmp/fakessl}"
+if [ ! -e "$FAKESSL/libssl.so.1.1" ]; then
+  mkdir -p "$FAKESSL"
+  gcc -shared -fPIC -o "$FAKESSL/libcrypto.so.1.1" "$HERE/openssl11-shim.c" \
+    -Wl,--no-as-needed /usr/lib/x86_64-linux-gnu/libcrypto.so.3 -Wl,-soname,libcrypto.so.1.1
+  gcc -shared -fPIC -o "$FAKESSL/libssl.so.1.1" "$HERE/openssl11-shim.c" \
+    -Wl,--no-as-needed /usr/lib/x86_64-linux-gnu/libssl.so.3 /usr/lib/x86_64-linux-gnu/libcrypto.so.3 \
+    -Wl,-soname,libssl.so.1.1
+fi
+export LD_LIBRARY_PATH="$FAKESSL${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+if [ ! -x "$DOTNET" ]; then
+  echo "หา dotnet ไม่พบที่ $DOTNET" >&2
+  echo "ติดตั้งด้วย: pip install --break-system-packages dotnetcore2" >&2
+  exit 1
+fi
+if [ ! -e "$CSC" ]; then
+  echo "หา Roslyn csc ไม่พบที่ $CSC" >&2
+  echo "ดึงมาไว้ใน /tmp ด้วย:" >&2
+  echo "  cd /tmp && npm pack dotnet-sdk-2.0.0-linux && mkdir -p roslroot && tar xzf dotnet-sdk-2.0.0-linux-*.tgz -C roslroot package/sdk/2.0.0/Roslyn" >&2
+  echo "  mkdir -p /tmp/rosl && cp -r /tmp/roslroot/package/sdk/2.0.0/Roslyn/. /tmp/rosl/" >&2
+  echo "  (ต้อง cp -r ทั้งโฟลเดอร์ เพราะ csc ต้องใช้ runtimes/ ไปด้วย ไม่งั้นฟ้อง missing dependency)" >&2
+  exit 1
+fi
+
 rm -rf "$OUT/src"
 mkdir -p "$OUT/src"
 # คอมไพเลอร์รุ่นนี้รู้จัก C# 7.1 แต่โค้ดใช้ readonly struct (C# 7.2) จึงคัดลอกซอร์สมาแก้เฉพาะตรงนั้น
@@ -53,7 +82,6 @@ for group, bases in groups.items():
 PYTHON
 
 export DOTNET_ROOT DOTNET_ROLL_FORWARD=LatestMajor
-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-/tmp/fakessl}"
 
 R=""
 for dll in System.Runtime System.Private.CoreLib System.Console System.Collections System.Linq System.Linq.Expressions \

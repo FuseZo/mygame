@@ -112,6 +112,8 @@
 * สีของในแถบของกับกองของบนพื้นใช้ตารางเดียวกัน (`PlaceholderMeshes.TintOf`) ไม่มีสีชมพูของไม่รู้จัก
 * เพิ่มเทสต์ `LootTests` (21) และ `StageFWiringTests` (5) คุมทั้งกติกาไฟล์และการต่อสายระหว่างระบบ
 * ชุดทดสอบนอก Unity คอมไพล์แยก assembly ตาม `*.asmdef` ของ Unity แล้ว (shim / Core / Game / Tests)
+* เครื่องมือทดสอบ restore ตัวเองได้เมื่อ sandbox ถูกสร้างใหม่: `Tools/testhost/setup.sh` (dotnet + Roslyn)
+  และ build.sh คอมไพล์ shim OpenSSL 3 -> 1.1 จาก `Tools/testhost/openssl11-shim.c` พร้อมตั้ง invariance flag ให้
   เพราะ `GroundDropArt` เป็น internal แล้วเทสต์เรียกใช้ — ที่เครื่องนี้ผ่านแต่ Unity ฟ้อง CS0122 (ดู `Tools/testhost/README.md`)
 * เอกสารใหม่: ไฟล์นี้ `Game.md` และภาพจาก playtest ใน `docs/`
 
