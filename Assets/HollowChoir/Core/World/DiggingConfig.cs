@@ -8,6 +8,9 @@ namespace HollowChoir.World
     [Serializable]
     public sealed class DiggingConfig
     {
+        /// <summary>ข้อความที่ทั้งสองแผนที่คืนตรงกัน เมื่อปิดการวางบล็อกอิสระในไฟล์ (หัวข้อ 12.3)</summary>
+        public const string FreePlacementOff = "free placement is off in digging.json, build from a blueprint instead";
+
         /// <summary>id ของหินธรรมดาที่ไม่มีแร่</summary>
         public const string Rock = "rock";
         public const string OnFloor = "floor";
@@ -49,6 +52,12 @@ namespace HollowChoir.World
         const int MaxBlocks = 250;
 
         /// <summary>ขุดและสร้างได้ไกลจากตัวละครกี่ช่อง วัดถึงขอบช่องที่ใกล้ที่สุด</summary>
+        /// <summary>
+        /// true = วางบล็อกที่ถือลงช่องเปล่าได้แบบเดิม (หัวข้อ 10 ขั้น E)
+        /// false = ห้ามวางอิสระ เหลือแต่การสร้างจากโครงเงาตามหัวข้อ 12.3 การขุดและการรื้อยังทำได้ปกติ
+        /// </summary>
+        public bool freePlacement = true;
+
         public float reach;
         public Dig[] dig = new Dig[0];
         public Block[] blocks = new Block[0];

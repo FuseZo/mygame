@@ -32,8 +32,16 @@ namespace HollowChoir.Survival
             public float perMinute = 1.6f;
             /// <summary>หิวจัดแล้วเสียเลือดกี่หน่วยต่อวินาที</summary>
             public float starveDamagePerSecond = 2f;
-            /// <summary>ตั้งแต่ต่ำกว่าความหิวระดับนี้จึงเริ่มเสียเลือด (0-1)</summary>
+            /// <summary>ตั้งแต่ต่ำกว่าความหิวระดับนี้จึงเริ่มเสียเลือด (0-1) ใช้เฉพาะโหมดที่เปิด starveDamages</summary>
             public float starveBelow = 0.1f;
+            /// <summary>ต่ำกว่าความอิ่มระดับนี้ (0-1) แล้วอ่อนแรง หัวข้อ 12.2 บอกว่าความหิวต้องทำให้อ่อนแรง ไม่ใช่ตาย</summary>
+            public float weakBelow = 0.4f;
+            /// <summary>อ่อนแรงแล้วเดินเหลือกี่เท่าของความเร็วปกติ</summary>
+            public float weakSpeed = 0.72f;
+            /// <summary>อ่อนแรงแล้วเก็บ xp เหลือกี่เท่า</summary>
+            public float weakXp = 0.6f;
+            /// <summary>อ่อนแรงแล้วตะเกียงเผาเชื้อเพลิงเร็วขึ้นกี่เท่า มือสั่นจนรั่ว</summary>
+            public float weakBurn = 1.25f;
             /// <summary>หลังกินของดี อิ่มอยู่นานกี่นาทีจริง</summary>
             public float fedMinutes = 5f;
             /// <summary>ขณะอิ่ม เก็บ xp เร็วขึ้นกี่เท่า (0.25 = +25%)</summary>
@@ -148,6 +156,8 @@ namespace HollowChoir.Survival
             public float hungerRate = 1f;
             /// <summary>ความมืดทำร้ายเร็วขึ้นกี่เท่า 0 = มืดแต่ไม่ตาย</summary>
             public float darkRate = 1f;
+            /// <summary>false = หิวแล้วแค่อ่อนแรง ไม่เสียเลือด (หัวข้อ 12.2) true เก็บไว้ให้โหมดเสียงเรียก</summary>
+            public bool starveDamages = true;
         }
 
         /// <summary>โหมดที่ใช้เมื่อเซฟเก่าหรือยังไม่ได้เลือกไว้ใน Inspector</summary>
@@ -215,6 +225,11 @@ namespace HollowChoir.Survival
             if (!(rules.perMinute >= 0 && rules.perMinute <= 100)) problems.Add("hunger.perMinute must be 0 to 100");
             if (!(rules.starveDamagePerSecond >= 0 && rules.starveDamagePerSecond <= 100)) problems.Add("hunger.starveDamagePerSecond must be 0 to 100");
             if (!(rules.starveBelow > 0 && rules.starveBelow < 1)) problems.Add("hunger.starveBelow must be between 0 and 1");
+            if (!(rules.weakBelow >= 0 && rules.weakBelow < 1)) problems.Add("hunger.weakBelow must be 0 to below 1");
+            if (rules.weakBelow <= rules.starveBelow) problems.Add("hunger.weakBelow must be above starveBelow, weak comes before starving");
+            if (!(rules.weakSpeed >= 0.1f && rules.weakSpeed <= 1)) problems.Add("hunger.weakSpeed must be 0.1 to 1");
+            if (!(rules.weakXp >= 0 && rules.weakXp <= 1)) problems.Add("hunger.weakXp must be 0 to 1");
+            if (!(rules.weakBurn >= 1 && rules.weakBurn <= 5)) problems.Add("hunger.weakBurn must be 1 to 5");
             if (!(rules.fedMinutes > 0 && rules.fedMinutes <= 120)) problems.Add("hunger.fedMinutes must be more than 0 and at most 120");
             if (!(rules.fedXpBonus >= 0 && rules.fedXpBonus <= 5)) problems.Add("hunger.fedXpBonus must be 0 to 5");
             if (rules.sleepHeal < 0 || rules.sleepHeal > maxHealth) problems.Add("hunger.sleepHeal must be 0 to maxHealth");

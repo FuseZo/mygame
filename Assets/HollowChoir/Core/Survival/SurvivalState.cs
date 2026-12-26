@@ -59,7 +59,8 @@ namespace HollowChoir.Survival
             if (seconds <= 0) return;
 
             Hunger.Advance(player, seconds, chunk);
-            Lamp.Advance(player, seconds, needsLight, chunk);
+            // อ่อนแรงจาก ความหิว = ตะเกียงเผาเร็วขึ้น หัวข้อ 12.2
+            Lamp.Advance(player, seconds * Hunger.Of(player).BurnFactor, needsLight, chunk);
             Darkness.Advance(player, seconds, light, depth, chunk);
             Breath.Advance(player, seconds, inWater, chunk);
         }
@@ -68,6 +69,12 @@ namespace HollowChoir.Survival
         public float XpBonus(int player)
         {
             return Hunger.XpBonus(player) * Darkness.XpBonus(player);
+        }
+
+        /// <summary>ตัวคูณความเร็วเดินของโหมดนี้ อ่อนแรงเพราะหิวคือเดินช้าลง (หัวข้อ 12.2)</summary>
+        public float WalkSpeed(int player)
+        {
+            return Hunger.Of(player).SpeedFactor;
         }
 
         /// <summary>true = ล้มอยู่ในน้ำ เกมต้องพาขึ้นฝั่ง</summary>

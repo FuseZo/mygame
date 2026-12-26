@@ -213,7 +213,8 @@ namespace HollowChoir.Game
             PassMorning();
 
             Vector2Int input = ReadMoveInput();
-            _session.Player.Walk(input, walkSpeed * Time.deltaTime * SwimSpeed(), _map.IsBlocked);
+            // หัวข้อ 12.2: หิวแล้วอ่อนแรง จึงเดินช้าลง (ตัวเลขทั้งหมดอยู่ใน survival.json)
+            _session.Player.Walk(input, walkSpeed * Time.deltaTime * SwimSpeed() * _survival.WalkSpeed(PlaySession.LocalPlayer), _map.IsBlocked);
             _map.CollectDrops(); // เดินทับของที่ตกอยู่ = เก็บเข้ากระเป๋า หัวข้อ 10 ขั้น F
             RescueIfDrowning();
             _map.Update();
@@ -656,7 +657,8 @@ namespace HollowChoir.Game
 
             if (belly != null)
             {
-                rows.Add("Hunger " + (int)Mathf.Round(belly.Value) + "/" + belly.Max + (belly.Fed ? "  fed" : belly.Starving ? "  starving" : ""));
+                rows.Add("Hunger " + (int)Mathf.Round(belly.Value) + "/" + belly.Max
+                    + (belly.Fed ? "  fed" : belly.Starving ? "  starving" : belly.Weak ? "  weak" : ""));
                 bars.Add(belly.Starving ? new Color(0.82f, 0.55f, 0.18f) : new Color(0.72f, 0.58f, 0.3f));
                 parts.Add(belly.Fraction);
             }

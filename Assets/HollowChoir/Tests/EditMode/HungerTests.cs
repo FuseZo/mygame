@@ -215,7 +215,9 @@ namespace HollowChoir.Tests
             Assert.That(hunger.XpBonus(0), Is.EqualTo(1.25f).Within(0.001f));
 
             for (int i = 0; i < 5 * 60 + 1; i++) hunger.Advance(0, 1, Here);
-            Assert.That(hunger.XpBonus(0), Is.EqualTo(1f), "บัฟหมดตาม fedMinutes ในไฟล์");
+            // หัวข้อ 12.2: พอบัฟอิ่มหมด เกมไม่กลับไป 1 ตรง ๆ เพราะท้องว่างจัดจนอ่อนแรงแล้ว
+            Assert.That(hunger.Of(0).Weak, Is.True, "เวลาขนาดนี้ต้องหิวจนอ่อนแรง");
+            Assert.That(hunger.XpBonus(0), Is.EqualTo(hunger.Config.hunger.weakXp), "บัฟหมดตาม fedMinutes ในไฟล์ เหลือแค่ผลของความหิว");
             Assert.That(Messages(LogLevel.Info), Does.Contain("The meal wore off"));
         }
 
