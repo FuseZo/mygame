@@ -37,6 +37,15 @@ namespace HollowChoir.World
         /// <summary>ซ้อนกี่ชิ้นสำหรับของที่ไม่ได้อยู่ในรายการ</summary>
         public int defaultStack = 99;
         public Entry[] items = new Entry[0];
+        /// <summary>ของที่โลกใหม่ให้เลย เช่นสิ่วหนึ่งด้าม หัวข้อ 10 ขั้น E</summary>
+        [Serializable]
+        public sealed class Grant
+        {
+            public string item;
+            public int count = 1;
+        }
+
+        public Grant[] starting = new Grant[0];
     }
 
     /// <summary>
@@ -102,6 +111,17 @@ namespace HollowChoir.World
             return id != null && _kinds.TryGetValue(id, out kind) ? kind : ItemKind.Material;
         }
 
+        /// <summary>ของที่โลกใหม่ให้ (id, จำนวน) ทุกชิ้นต้องมีในรายการของ</summary>
+        public IEnumerable<KeyValuePair<string, int>> StartingItems()
+        {
+            if (Config.starting == null) yield break;
+            foreach (ItemConfig.Grant grant in Config.starting)
+            {
+                if (grant == null || string.IsNullOrEmpty(grant.item) || grant.count <= 0) continue;
+                yield return new KeyValuePair<string, int>(grant.item, grant.count);
+            }
+        }
+
         public bool IsTool(string id)
         {
             return KindOf(id) == ItemKind.Tool;
@@ -151,6 +171,12 @@ namespace HollowChoir.World
             if (!(config.rows >= 0 && config.rows <= 9)) problems.Add("rows must be 0 to 9");
             if (!(config.defaultStack >= 1 && config.defaultStack <= 999)) problems.Add("defaultStack must be 1 to 999");
 
+            foreach (ItemConfig.Grant grant in config.starting ?? new ItemConfig.Grant[0])
+            {
+                if (grant == null || string.IsNullOrEmpty(grant.item)) { problems.Add("starting: every entry needs an item"); continue; }
+                if (!(grant.count >= 1 && grant.count <= 999)) problems.Add("starting." + grant.item + ".count must be 1 to 999");
+            }
+
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (ItemConfig.Entry entry in config.items ?? new ItemConfig.Entry[0])
             {
@@ -167,6 +193,9 @@ namespace HollowChoir.World
             var problems = new List<string>();
             foreach (string id in Referenced(digging, crafting, farming, survival).OrderBy(id => id, StringComparer.Ordinal))
                 if (!IsKnown(id)) problems.Add("items.json is missing " + id);
+
+            foreach (KeyValuePair<string, int> grant in StartingItems())
+                if (!IsKnown(grant.Key)) problems.Add("items.json starting refers to " + grant.Key + " which is not in the list");
 
             problems.AddRange(ObtainableProblems(digging, crafting));
             return problems;

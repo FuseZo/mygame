@@ -27,8 +27,21 @@ namespace HollowChoir.Game
         static readonly Dictionary<string, Color32> Blocks = new Dictionary<string, Color32>
         {
             { "stone_wall", new Color32(168, 172, 184, 255) }, { "stone_path", new Color32(120, 116, 112, 255) },
-            { "workbench", new Color32(186, 112, 58, 255) }
+            { "workbench", new Color32(186, 112, 58, 255) }, { "rubble", new Color32(96, 88, 84, 255) }
         };
+
+        /// <summary>มีรูปให้ block นี้หรือยัง เทสต์ใช้ตรวจว่า digging.json กับตารางสีไม่ขาดจากกัน</summary>
+        public static bool HasLook(string blockId)
+        {
+            return blockId != null && Blocks.ContainsKey(blockId);
+        }
+
+        /// <summary>สีของสิ่งก่อสร้าง ที่ไม่มีในตารางจะได้สีไม่รู้จักเสมอ</summary>
+        public static Color32 LookOf(string blockId)
+        {
+            Color32 color;
+            return blockId != null && Blocks.TryGetValue(blockId, out color) ? color : UnknownBlock;
+        }
 
         // แนวที่ต่อกันข้ามช่อง ตามชื่อขอบใน underground_tiles.json
         static readonly Dictionary<string, Color32> Lines = new Dictionary<string, Color32>

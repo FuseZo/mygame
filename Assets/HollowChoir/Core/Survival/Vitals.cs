@@ -199,14 +199,19 @@ namespace HollowChoir.Survival
                 Log.Info("Recovered at the base", new { player = Player, cause, Health }, chunk);
             }
 
-            /// <summary>โหมดเสียงเรียก: เสียงเอาของคืนเมื่อตาย คืนชื่อของที่เสียไปเพื่อให้เกมเขียนบอกผู้เล่นได้</summary>
-            public string[] TakeItemsFromDeath(Inventory items, ChunkCoord chunk)
+            /// <summary>
+            /// โหมดเสียงเรียก: เสียงเอาของคืนเมื่อตาย คืนชื่อของที่เสียไปเพื่อให้เกมเขียนบอกผู้เล่นได้
+            /// </summary>
+            /// <param name="keep">ของที่จะไม่ถูกเอาคืน เช่นเครื่องมือชิ้นเดียวที่มี null = เอาทุกอย่าง</param>
+            public string[] TakeItemsFromDeath(Inventory items, ChunkCoord chunk, Func<string, bool> keep = null)
             {
                 int count = _owner.Mode.loseItemsOnDeath;
                 if (!Down || Health > 0 || count <= 0 || items == null) return new string[0];
 
                 // เรียงชื่อแน่นอนเสมอ host กับเครื่องเพื่อนจึงเสียของชิ้นเดียวกัน
-                string[] lost = items.Items.Where(stack => stack.Value > 0).Select(stack => stack.Key).OrderByDescending(id => id, StringComparer.Ordinal).Take(count).ToArray();
+                string[] lost = items.Items
+                    .Where(stack => stack.Value > 0 && (keep == null || !keep(stack.Key)))
+                    .Select(stack => stack.Key).OrderByDescending(id => id, StringComparer.Ordinal).Take(count).ToArray();
                 foreach (string id in lost)
                 {
                     int amount = items.Count(id);

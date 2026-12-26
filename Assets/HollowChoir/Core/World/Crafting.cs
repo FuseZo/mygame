@@ -44,6 +44,32 @@ namespace HollowChoir.World
             return ToolInHand(items) ?? BareHands;
         }
 
+        /// <summary>
+        /// ถือของในช่องที่เลือกแล้วขุด rule นี้ได้ไหม หัวข้อ 10 ขั้น E
+        /// digging.json ให้ tier 0 ขุดด้วยมือเปล่าได้ ส่วน tier ตั้งแต่ 1 ขึ้นไปต้องมีเครื่องมือที่ถือจริง
+        /// เกมไม่เลือกสิ่วที่ดีที่สุดจากกระเป๋าให้อีกแล้ว เพราะทำให้เข้าใจว่ามือเปล่าขุดหินแข็งได้
+        /// </summary>
+        /// <returns>null = ขุดได้, ไม่งั้นคือเหตุผลที่บอกผู้เล่น</returns>
+        public string DigProblem(DiggingConfig.Dig rule, Inventory items)
+        {
+            if (rule == null) return null;
+            if (rule.tier <= 0) return null;
+
+            CraftingConfig.Tool needs = Config.tools.Where(tool => tool.tier >= rule.tier).OrderBy(tool => tool.tier).FirstOrDefault();
+            string word = needs == null ? "a stronger tool" : "a " + needs.id;
+            CraftingConfig.Tool held = ToolInHand(items);
+            if (held == null) return rule.id + " needs " + word + " in your hand, 1-9 picks one up";
+            return held.tier >= rule.tier ? null : rule.id + " needs " + word + ", the " + held.id + " in your hand is too soft";
+        }
+
+        /// <summary>ถือของที่ไม่ใช่เครื่องมืออยู่ แต่ในกระเป๋ามีเครื่องมือที่ดีกว่า ใช้เตือนว่ามือเปล่านี่ช้า</summary>
+        public string SlowHandsHint(Inventory items)
+        {
+            if (ToolInHand(items) != null) return null;
+            CraftingConfig.Tool best = BestTool(items);
+            return best == BareHands ? null : "Digging by hand is slow, hold the " + best.id + " (1-9)";
+        }
+
         /// <summary>id นี้คือเครื่องมือที่ขุดหรือทำไร่ได้ไหม</summary>
         public bool IsTool(string id)
         {

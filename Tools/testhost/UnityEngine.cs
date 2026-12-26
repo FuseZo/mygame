@@ -502,6 +502,8 @@ namespace UnityEngine
         public static void Box(Rect position, string text) { Drawn.Add("box " + text); }
         public static void Label(Rect position, GUIContent content) { Drawn.Add("label " + content.text); }
         public static void Label(Rect position, string text) { Drawn.Add("label " + text); }
+        public static void Label(Rect position, GUIContent content, GUIStyle style) { Drawn.Add("label " + content.text); }
+        public static void Label(Rect position, string text, GUIStyle style) { Drawn.Add("label " + text); }
         public static bool Button(Rect position, string text) { Drawn.Add("button " + text); return Clicked != null && Clicked == text; }
         public static bool Button(Rect position, GUIContent content) { Drawn.Add("button " + content.text); return Clicked != null && Clicked == content.text; }
         public static void Clear() { Drawn.Clear(); Clicked = null; }
@@ -509,9 +511,27 @@ namespace UnityEngine
 
     public class GUISkin { public GUIStyle label = new GUIStyle(); }
 
+    public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
+    public enum TextClipping { DoNotClip, Clip, Overflow }
+
     public class GUIStyle
     {
-        public float CalcHeight(GUIContent content, float width) => 16;
+        public int fontSize = 12;
+        public TextAnchor alignment = TextAnchor.UpperLeft;
+        public bool wordWrap;
+        public TextClipping clipping = TextClipping.Clip;
+
+        public GUIStyle() { }
+        public GUIStyle(GUIStyle source)
+        {
+            if (source == null) return;
+            fontSize = source.fontSize;
+            alignment = source.alignment;
+            wordWrap = source.wordWrap;
+            clipping = source.clipping;
+        }
+
+        public float CalcHeight(GUIContent content, float width) => 16 * Math.Max(1, (content.text ?? "").Split('\n').Length);
     }
 
     public struct GUIContent

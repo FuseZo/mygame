@@ -35,10 +35,11 @@ namespace HollowChoir.Game
         bool _snapCamera;
         float _workSeconds;
         Vector2Int? _planted;
+        (int x, int y)? _built;
 
         public override string Name => "Village";
 
-        public override string Help => "WASD: walk     Hold left click: gather, till, water, harvest     Right click: plant the seed you hold     1-9 or wheel: hand     Tab: bag";
+        public override string Help => "WASD: walk     Left click: gather, till, water, harvest     Right click: plant, place, or take back     1-9 or wheel: hand     Tab: bag";
 
         /// <summary>เมล็ดในมือคือสิ่งที่คลิกขวาจะปลูก หัวข้อ 10 ขั้น E</summary>
         public override string Choices
@@ -65,12 +66,12 @@ namespace HollowChoir.Game
         /// <summary>บนดินความสว่างมากตามเวลาใน วัน หัวข้อ 3 (หนึ่งวันจริงเท่ากับ dayMinutes ใน farming.json)</summary>
         public override float PlaceLight => Session.Clock.Daylight;
 
-        public SurfacePlay(PlaySession session, Farm farm, Material sprites, Transform parent)
+        public SurfacePlay(PlaySession session, Farm farm, Material sprites, Material blocks, Transform parent)
             : base(session, "Surface", parent)
         {
             _farm = farm;
             _map = farm.Map;
-            _view = new SurfaceView(farm, sprites, Root);
+            _view = new SurfaceView(farm, sprites, blocks, Root);
             _outlineNear = Mark(PixelArt.OutlineNear);
             _outlineFar = Mark(PixelArt.OutlineFar);
             _outline = UndergroundView.CreateObject("Target outline", _outlineNear, sprites, Root);
@@ -105,7 +106,7 @@ namespace HollowChoir.Game
             SetDaylight();
             FindTarget();
             Work();
-            Plant();
+            RightButton();
         }
 
         /// <summary>ซูมเป็นจำนวนเท่าเต็ม และขยับทีละพิกเซลของจอ ภาพพิกเซลจึงไม่สั่นหรือเบี้ยว</summary>
@@ -285,11 +286,84 @@ namespace HollowChoir.Game
         }
 
         /// <summary>คลิกขวาปลูกเมล็ดที่อยู่ในมือ กดค้างแล้วลากปลูกหลายช่องได้</summary>
-        void Plant()
+        /// <summary>
+        /// ปุ่มขวาบนดิน หัวข้อ 10 ขั้น E ของที่ถือเป็นตัวตัดสินใจ: เมล็ด = ปลูก, บล็อก = วาง, เล็งสิ่งที่วางไว้ = ถอนคืน
+        /// เดิมบนดินวางอะไรไม่ได้เลย เพราะคำสั่งวางมีแต่ใน EditedUnderground ใต้ดิน
+        /// </summary>
+        void RightButton()
         {
             if (Session.MouseOnUi) return;
-            if (!Input.GetMouseButton(1)) _planted = null;
-            if (!Input.GetMouseButton(1) || !(Target is Vector2Int tile) || _planted == tile) return;
+            if (!Input.GetMouseButton(1))
+            {
+                _planted = null;
+                _built = null;
+                return;
+            }
+            if (!(Target is Vector2Int tile)) return;
+
+            if (_farm.Placed != null && _farm.Placed.IdAt(tile.x, tile.y) != null) { TakeDown(tile); return; }
+            if (_farm.CropFor(Session.Held) >= 0) { Plant(tile); return; }
+            Place(tile);
+        }
+
+        /// <summary>ถอนสิ่งที่ผู้เล่นวางไว้คืนเข้ากระเป๋า</summary>
+        void TakeDown(Vector2Int tile)
+        {
+            if (_built == (tile.x, tile.y)) return;
+            _built = (tile.x, tile.y);
+
+            string taken = _farm.Placed.IdAt(tile.x, tile.y), problem;
+            bool ok = _farm.Placed.TryRemove(tile.x, tile.y, Session.Items, out problem);
+            PlayerLog.Received("surface build", new { tile, taken, problem }, PlayerChunk);
+            Session.Message = ok ? "Took the " + taken + " back into your bag" : "Cannot take the " + taken + ": " + problem;
+            if (ok) _view.RefreshBuilds();
+        }
+
+        /// <summary>วางของที่ถือเป็นกำแพง ทางเดิน หรือโต๊ะงานบนดิน</summary>
+        void Place(Vector2Int tile)
+        {
+            if (_built == (tile.x, tile.y)) return;
+            _built = (tile.x, tile.y);
+
+            string held = Session.Held;
+            if (held == null)
+            {
+                Session.Message = "Nothing in your hand. Hold a seed to plant or a block to place (1-9 or Tab).";
+                return;
+            }
+            if (!TargetInReach)
+            {
+                Session.Message = "Too far away";
+                return;
+            }
+
+            string problem;
+            if (_farm.Placed == null) problem = "There is no block list, so nothing can be placed on the ground";
+            else
+            {
+                bool occupied = TileMovement.Overlaps(Player.X, Player.Y, PlayerBody.HalfSize, (bx, by) => bx == tile.x && by == tile.y);
+                bool built = _farm.Placed.TryPlace(tile.x, tile.y, _map.At(tile.x, tile.y), occupied, MustStayOpen, Session.Items, out problem);
+                if (!built && problem == null) problem = "nothing happened";
+            }
+            PlayerLog.Received("surface build", new { tile, held, problem }, PlayerChunk);
+            Session.Message = problem ?? "Placed " + held + " at " + tile.x + "," + tile.y;
+            if (problem == null) _view.RefreshBuilds();
+        }
+
+        /// <summary>ช่องที่ห้ามวางของทับ ไม่งั้นอาจเข้าบ้านหรือลงอุโมงค์ไม่ได้</summary>
+        bool MustStayOpen(int x, int y)
+        {
+            return AtDoor(_map.WayDown, x, y) || AtDoor(_map.Home, x, y);
+        }
+
+        static bool AtDoor(SurfaceBuilding building, int x, int y)
+        {
+            return building != null && building.DoorX == x && building.DoorY == y;
+        }
+
+        void Plant(Vector2Int tile)
+        {
+            if (_planted == tile) return;
 
             _planted = tile;
             int chosen = _farm.CropFor(Session.Held);
@@ -325,9 +399,10 @@ namespace HollowChoir.Game
             return false;
         }
 
+        /// <summary>เดินไม่ได้ตามตาราง tile รวมถึงน้ำ กำแพงบ้าน และสิ่งที่ผู้เล่นวางไว้</summary>
         public override bool IsBlocked(int x, int y)
         {
-            return !_map.At(x, y).Walkable;
+            return !_map.At(x, y).Walkable || (_farm.Placed != null && _farm.Placed.IsSolid(x, y));
         }
 
         int DistanceTo(SurfaceBuilding building)
@@ -338,6 +413,7 @@ namespace HollowChoir.Game
         string Describe(int x, int y)
         {
             string text = "(" + x + ", " + y + ")  ";
+            if (_farm.Placed != null && _farm.Placed.IdAt(x, y) != null) return text + "your " + _farm.Placed.IdAt(x, y);
             foreach (SurfaceBuilding building in _map.Buildings)
                 if (building.Covers(x, y, 0)) return text + (building.Kind == BuildingKind.WayDown ? "way down" : building.Kind == BuildingKind.Home ? "your home" : "villager's house");
 
