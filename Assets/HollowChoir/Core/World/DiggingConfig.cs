@@ -22,9 +22,11 @@ namespace HollowChoir.World
             public int tier;
             /// <summary>เวลาขุดด้วยมือเปล่า</summary>
             public float seconds;
-            /// <summary>ของที่ได้</summary>
+            /// <summary>ของที่ได้เมื่อไม่มีตาราง loot หรือใช้เป็นค่าเฉลี่ยเมื่อมีตาราง</summary>
             public string item;
             public int amount;
+            /// <summary>ตารางใน loot.json null = ได้ item x amount ตามนี้เสมอ (หัวข้อ 10 ขั้น F)</summary>
+            public string loot;
         }
 
         /// <summary>สิ่งที่ผู้เล่นสร้างได้ ขุดออกแล้วได้ของคืนเท่าที่จ่าย</summary>

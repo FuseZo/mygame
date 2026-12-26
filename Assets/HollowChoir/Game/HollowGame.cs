@@ -59,6 +59,8 @@ namespace HollowChoir.Game
         HollowChoir.Progression.Skills _progress;
         HollowChoir.Survival.SurvivalState _survival;
         ItemRules _itemRules;
+        /// <summary>ของที่ตกอยู่บนพื้นของทั้งสองแผนที่ หัวข้อ 10 ขั้น F</summary>
+        GroundDrops _drops;
         int _downsSeen;
         string _bossGates = "";
         int _levelsSeen;
@@ -105,6 +107,7 @@ namespace HollowChoir.Game
 
             var clock = new WorldClock(_farm.Config.dayMinutes);
             var items = new Inventory(_itemRules);
+            _drops = new GroundDrops(_itemRules);
             _saves = new WorldSaves(WorldSaves.DefaultDirectory);
             if (!TryRestore(clock, items, out WorldSave save)) return false;
             if (save == null) GiveStartingKit(items);
@@ -116,7 +119,7 @@ namespace HollowChoir.Game
             camera.clearFlags = CameraClearFlags.SolidColor;
             var spriteMaterial = new Material(sprites) { mainTexture = atlas };
             var blockMaterial = new Material(blocks);
-            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _survival, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
+            _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _survival, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform), _drops);
             _surface = new SurfacePlay(_session, _farm, spriteMaterial, blockMaterial, transform);
             _underground = new UndergroundPlay(_session, _ground, loadRadius, blockMaterial, spriteMaterial, transform);
             _underground.SetVisible(false);
@@ -165,7 +168,7 @@ namespace HollowChoir.Game
 
             try
             {
-                save.Restore(_ground, _farm, clock, items, _progress, _survival);
+                save.Restore(_ground, _farm, clock, items, _progress, _survival, _drops);
                 if (_survival.Vitals.Of(PlaySession.LocalPlayer).Down)
                 {
                     // โลกที่เซฟตอนล้มอยู่ ต้องพา กลับฐานในเฟรมแรก ไม่งั้นจะยืนล้มอยู่อย่างนั้น
@@ -197,7 +200,7 @@ namespace HollowChoir.Game
         {
             _nextSave = Time.time + AutosaveSeconds;
             PlayerBody player = _session.Player;
-            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress, _survival));
+            _saves.TryWrite(WorldSave.Create(_ground, _mapVersion, _farm, _session.Clock, _session.Items, _map == _surface, player.X, player.Y, _progress, _survival, _drops));
         }
 
         void Update()
@@ -211,6 +214,7 @@ namespace HollowChoir.Game
 
             Vector2Int input = ReadMoveInput();
             _session.Player.Walk(input, walkSpeed * Time.deltaTime * SwimSpeed(), _map.IsBlocked);
+            _map.CollectDrops(); // เดินทับของที่ตกอยู่ = เก็บเข้ากระเป๋า หัวข้อ 10 ขั้น F
             RescueIfDrowning();
             _map.Update();
             ReadKeys();
@@ -569,17 +573,11 @@ namespace HollowChoir.Game
             PlayerLog.Received("slot click", new { slot, id, grabbed = _grabbed }, _map.PlayerChunk);
         }
 
+        /// <summary>สีของในแถบของ ใช้ตารางเดียวกับกองของบนพื้น หัวข้อ 10 ขั้น F</summary>
         static Color TintOf(HollowChoir.World.ItemKind kind)
         {
-            switch (kind)
-            {
-                case HollowChoir.World.ItemKind.Tool: return new Color(0.58f, 0.68f, 0.8f);
-                case HollowChoir.World.ItemKind.Placeable: return new Color(0.66f, 0.62f, 0.55f);
-                case HollowChoir.World.ItemKind.Seed: return new Color(0.46f, 0.68f, 0.42f);
-                case HollowChoir.World.ItemKind.Food: return new Color(0.82f, 0.64f, 0.36f);
-                case HollowChoir.World.ItemKind.Fuel: return new Color(0.86f, 0.5f, 0.3f);
-                default: return new Color(0.52f, 0.54f, 0.62f);
-            }
+            Color32 tint = PlaceholderMeshes.TintOf(kind);
+            return new Color(tint.r / 255f, tint.g / 255f, tint.b / 255f, 1);
         }
 
         GUIStyle _slotNumberStyle, _slotNameStyle, _slotCountStyle;

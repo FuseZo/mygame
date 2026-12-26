@@ -129,7 +129,17 @@ namespace HollowChoir.World
         /// <param name="held">id ของที่อยู่ในมือ หัวข้อ 10 ขั้น E null = ไม่สนใจว่าถืออะไร (ใช้ในเทสต์)</param>
         /// <returns>ข้อความบอกผู้เล่น</returns>
         /// <exception cref="InvalidOperationException">ไม่มีอะไรให้ทำ หรือไม่มีเครื่องมือ</exception>
-        public string Do(int x, int y, Inventory items, string held = null)
+        /// <param name="drops">ของที่ใส่กระเป๋าไม่ลงจะตกบนช่องนี้ (หัวข้อ 10 ขั้น F) null = ส่วนที่ล้นหายไปเหมือนเดิม</param>
+        /// <summary>เก็บผลผลิตเข้ากระเป๋า ส่วนที่ล้นตกลงพื้นตรงที่เก็บ (หัวข้อ 10 ขั้น F)</summary>
+        void Give(Inventory items, GroundDrops drops, int x, int y, string item, int amount)
+        {
+            if (amount <= 0) return;
+            int left = items == null ? amount : items.Add(item, amount);
+            if (left > 0 && drops != null) drops.Drop(true, x, y, item, left);
+        }
+
+        /// <param name="drops">ของที่ใส่กระเป๋าไม่ลงจะตกบนช่องนี้ (หัวข้อ 10 ขั้น F) null = ส่วนที่ล้นหายไปเหมือนเดิม</param>
+        public string Do(int x, int y, Inventory items, string held = null, GroundDrops drops = null)
         {
             FarmJob job = JobAt(x, y);
             Log.Received("farm job", new { x, y, job = job.Kind, job.Tool, held });
@@ -143,7 +153,7 @@ namespace HollowChoir.World
                 case FarmJobKind.Pick:
                     FarmingConfig.Wild plant = WildAt(x, y);
                     _picked[(x, y)] = Mornings;
-                    items.Add(plant.item, plant.amount);
+                    Give(items, drops, x, y, plant.item, plant.amount);
                     message = "+" + plant.amount + " " + plant.item;
                     break;
                 case FarmJobKind.Till:
@@ -157,8 +167,8 @@ namespace HollowChoir.World
                 default:
                     FarmingConfig.Crop crop = CropAt(x, y);
                     _soil[IndexOf(x, y)] = new Soil(true, soil.Watered, 0, 0);
-                    items.Add(crop.id, crop.amount);
-                    if (crop.seeds > 0) items.Add(crop.seed, crop.seeds);
+                    Give(items, drops, x, y, crop.id, crop.amount);
+                    if (crop.seeds > 0) Give(items, drops, x, y, crop.seed, crop.seeds);
                     message = "+" + crop.amount + " " + crop.id + (crop.seeds > 0 ? ", +" + crop.seeds + " " + crop.seed : "");
                     break;
             }

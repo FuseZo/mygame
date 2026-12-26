@@ -30,6 +30,9 @@ namespace HollowChoir.Game
         readonly EditedUnderground _ground;
         readonly UndergroundView _view;
         readonly MeshFilter _outline;
+        /// <summary>ก้อนของที่ตกอยู่บนพื้น โผล่เมื่อรายการของเปลี่ยน หัวข้อ 10 ขั้น F</summary>
+        readonly MeshFilter _drops;
+        int _drawnDrops = -1;
         readonly Mesh _outlineNear;
         readonly Mesh _outlineFar;
         readonly Transform _progress;
@@ -69,6 +72,7 @@ namespace HollowChoir.Game
             + "\nMouse  " + (Target is Vector2Int target ? Describe(target.x, target.y) + (TargetInReach ? "" : "  (too far)") : "-")
             + "\nChunks loaded " + _view.LoadedCount
             + "\nLight " + LightOnPlayer.ToString("0.00") + " (place " + PlaceLightAtDepth.ToString("0.00") + ")  depth " + Depth.ToString("0.00")
+            + "\nGround " + (Session.Drops == null ? "-" : Session.Drops.Near(false, Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)).Sum(stack => stack.count) + " pieces near hand")
             + "\nLamp " + (Session.LocalLamp == null ? "-" : ((int)Mathf.Round(Session.LocalLamp.Fraction * 100)) + "%")
             + "  dread " + (Session.LocalDarkness == null ? "-" : ((int)Mathf.Round(Session.LocalDarkness.Dread)).ToString())
             + "  air " + (Session.LocalBreath == null ? "-" : ((int)Mathf.Round(Session.LocalBreath.Air)) + "s");
@@ -145,6 +149,7 @@ namespace HollowChoir.Game
             _outlineFar = PlaceholderMeshes.TargetOutline(false).ToMesh("Target too far");
             _outline = UndergroundView.CreateObject("Target outline", _outlineNear, blocks, Root);
             _progress = UndergroundView.CreateObject("Dig progress", PlaceholderMeshes.DigProgress().ToMesh("Dig progress"), blocks, Root).transform;
+            _drops = UndergroundView.CreateObject("Ground drops", new MeshData().ToMesh("Ground drops"), blocks, Root);
 
             var ladder = new MeshData();
             ladder.Sprite(PixelArt.Ladder, Vector3.zero, false);
@@ -162,10 +167,13 @@ namespace HollowChoir.Game
             PlaceLightAndLantern(new Vector3(Player.X, 0, Player.Y));
         }
 
+        protected override bool OnSurfaceMap => false;
+
         public override void Update()
         {
             if (!_positionChecked) CheckPosition();
             _view.Update(PlayerChunk);
+            RefreshDrops();
             PlaceCamera();
             FindTarget();
             Dig();
@@ -302,14 +310,6 @@ namespace HollowChoir.Game
                 if (slow != null) Session.Message = slow;
             }
 
-            // ขุดต่อทั้งที่ของใหม่ล้นกระเป๋า คือของหายเงียบ ๆ จึงไม่ให้ได้ขุด
-            if (!Session.Items.CanFit(rule.item, rule.amount))
-            {
-                _digging = null;
-                Session.Message = "Your bag is full, leave room for " + rule.item;
-                return;
-            }
-
             Session.TrackTime("dig:" + rule.id, Time.deltaTime, PlayerChunk);
             _digSeconds += Time.deltaTime * tool.speed * (Session.Mine?.DigSpeed() ?? 1);
             float done = Mathf.Min(1, _digSeconds / rule.seconds);
@@ -317,10 +317,11 @@ namespace HollowChoir.Game
             _progress.localScale = new Vector3(done, 1, done);
             if (done < 1) return;
 
-            List<(int x, int y)> changed = _ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items);
+            // หัวข้อ 10 ขั้น F: ของที่สุ่มได้และใส่กระเป๋าไม่ลงจะตกบนช่องที่ขุด จึงไม่ต้องห้ามขุดเพราะกระเป๋าเต็มอีก
+            List<(int x, int y)> changed = _ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items, Session.Drops);
             HollowChoir.Progression.Skills.XpResult xp = Session.Award("dig:" + rule.id, PlayerChunk);
-            int amount = rule.amount + (xp.Known && Session.RollsExtra(xp.Path) ? ExtraItem(rule.item) : 0);
-            Session.Message = "+" + amount + " " + rule.item;
+            int bonus = xp.Known && Session.RollsExtra(xp.Path) ? ExtraItem(rule.item, tile.x, tile.y) : 0;
+            Session.Message = DescribeGrant(_ground.LastGrant, bonus, rule.item);
 
             _view.Refresh(CollapseIfNeeded(tile, changed));
             _digging = null;
@@ -370,12 +371,37 @@ namespace HollowChoir.Game
         }
 
 
-        /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น กระเป๋าเต็มคือไม่ได้เพิ่ม</summary>
-        int ExtraItem(string item)
+        /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น กระเป๋าเต็มก็ให้ได้ แต่จะตกอยู่ตรงนั้น</summary>
+        int ExtraItem(string item, int x, int y)
         {
-            if (!Session.Items.CanFit(item, 1)) return 0;
-            Session.Items.Add(item, 1);
+            int left = Session.Items.Add(item, 1);
+            if (left > 0 && Session.Drops != null) Session.Drops.Drop(false, x, y, item, left, PlayerChunk);
             return 1;
+        }
+
+        /// <summary>ข้อความว่าได้อะไรบ้างจากการขุดครั้งนี้ หัวข้อ 10 ขั้น F</summary>
+        static string DescribeGrant(List<KeyValuePair<string, int>> grant, int bonus, string fallbackItem)
+        {
+            var parts = new List<KeyValuePair<string, int>>(grant ?? new List<KeyValuePair<string, int>>());
+            if (bonus > 0) parts.Add(new KeyValuePair<string, int>(fallbackItem, bonus));
+            if (parts.Count == 0) return "+" + fallbackItem;
+            return string.Join("  ", parts.GroupBy(pair => pair.Key)
+                .Select(group => "+" + group.Sum(pair => pair.Value) + " " + group.Key));
+        }
+
+        /// <summary>รายการของตกพื้นเปลี่ยนจึงต้องวาดใหม่ หัวข้อ 10 ขั้น F</summary>
+        void RefreshDrops()
+        {
+            GroundDrops drops = Session.Drops;
+            if (_drops == null || drops == null || drops.Version == _drawnDrops) return;
+            _drawnDrops = drops.Version;
+
+            var mesh = new MeshData();
+            foreach (GroundDrops.Stack stack in drops.Stacks)
+                if (!stack.onSurface) GroundDropArt.Under(mesh, stack.x, stack.y, GroundDropArt.TintOf(Session.Items.Rules, stack.item), stack.count);
+
+            Object.Destroy(_drops.sharedMesh); // Unity ไม่ลบ mesh ให้เอง
+            _drops.sharedMesh = mesh.ToMesh(_drops.name);
         }
 
         public override bool IsNear(string block)

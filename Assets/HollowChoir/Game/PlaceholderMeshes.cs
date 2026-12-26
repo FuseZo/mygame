@@ -30,6 +30,20 @@ namespace HollowChoir.Game
             { "workbench", new Color32(186, 112, 58, 255) }, { "rubble", new Color32(96, 88, 84, 255) }
         };
 
+        /// <summary>สีของของแต่ละชนิด ใช้ทั้งในแถบของและกองของบนพื้น (หัวข้อ 10 ขั้น F) มีค่าเดียวทั้งเกม</summary>
+        public static Color32 TintOf(HollowChoir.World.ItemKind kind)
+        {
+            switch (kind)
+            {
+                case HollowChoir.World.ItemKind.Tool: return new Color32(148, 173, 204, 255);
+                case HollowChoir.World.ItemKind.Placeable: return new Color32(168, 158, 140, 255);
+                case HollowChoir.World.ItemKind.Seed: return new Color32(117, 173, 107, 255);
+                case HollowChoir.World.ItemKind.Food: return new Color32(209, 163, 92, 255);
+                case HollowChoir.World.ItemKind.Fuel: return new Color32(219, 128, 77, 255);
+                default: return new Color32(133, 138, 158, 255);
+            }
+        }
+
         /// <summary>มีรูปให้ block นี้หรือยัง เทสต์ใช้ตรวจว่า digging.json กับตารางสีไม่ขาดจากกัน</summary>
         public static bool HasLook(string blockId)
         {

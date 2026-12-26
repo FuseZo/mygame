@@ -125,17 +125,20 @@ namespace HollowChoir.World
         }
 
         /// <summary>รื้อสิ่งก่อสร้างที่วางไว้ คืนของที่ใช้วางหนึ่งชิ้น</summary>
-        public bool TryRemove(int x, int y, Inventory items, out string problem)
+        /// <param name="drops">ของที่ใส่กระเป๋าไม่ลงจะตกบนช่องนี้ทันที หัวข้อ 10 ขั้น F null = ห้ามรื้อถ้ากระเป๋าเต็มแบบเดิม</param>
+        public bool TryRemove(int x, int y, Inventory items, out string problem, GroundDrops drops = null)
         {
             string id = IdAt(x, y);
             DiggingConfig.Block type = TypeAt(x, y);
+            bool room = drops != null || items != null && items.CanFit(type.item, 1);
             problem = id == null ? "nothing is built here"
                 : type == null ? "digging.json no longer has block '" + id + "'"
-                : items != null && items.CanFit(type.item, 1) ? null : "your bag has no room for " + type.item;
+                : room ? null : "your bag has no room for " + type.item;
             if (problem != null) return false;
 
             _blocks.Remove((x, y));
-            items.Add(type.item, 1);
+            int left = items == null ? 1 : items.Add(type.item, 1);
+            if (left > 0 && drops != null) drops.Drop(true, x, y, type.item, left);
             Log.Info("Removed a surface build", new { x, y, id, type.item });
             return true;
         }
