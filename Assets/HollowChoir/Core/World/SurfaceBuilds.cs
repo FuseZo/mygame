@@ -117,6 +117,8 @@ namespace HollowChoir.World
         string Describe(int index, SurfaceTile tile, bool occupied, Func<int, int, bool> reserved, int x, int y, Inventory items)
         {
             if (items == null) return "no bag";
+            // หัวข้อ 12.3 บนดินกับใต้ดินต้องตอบข้อความเดียวกันเมื่อปิดการวางอิสระ
+            if (!_digging.freePlacement) return DiggingConfig.FreePlacementOff;
             if (index < 0) return "cannot place " + (items.Held == null ? "an empty hand" : items.Held) + " on " + tile.Kind.ToString().ToLowerInvariant();
             if (HasAt(x, y)) return "something is already built here";
             if (occupied) return "someone is standing here";

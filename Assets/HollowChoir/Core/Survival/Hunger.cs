@@ -93,14 +93,19 @@ namespace HollowChoir.Survival
             return _players.Values.OrderBy(hunger => hunger.Player).Select(hunger => hunger.ToSave()).ToArray();
         }
 
-        /// <summary>บัฟอิ่มมีผลต่อ xp ของผู้เล่นนี้ไหม</summary>
-        public float XpBonus(int player) => Of(player).Fed ? 1 + Config.hunger.fedXpBonus : 1;
+        /// <summary>บัฟอิ่มมีผลต่อ xp ของผู้เล่นนี้ไหม อ่อนแรงจากหิวคือลดกลับ (หัวข้อ 12.2)</summary>
+        public float XpBonus(int player)
+        {
+            PlayerHunger mine = Of(player);
+            return (mine.Fed ? 1 + Config.hunger.fedXpBonus : 1) * mine.XpFactor;
+        }
 
         /// <summary>ความหิวของผู้เล่นหนึ่งคน</summary>
         public sealed class PlayerHunger
         {
             readonly Hunger _owner;
             float _starveDamage;
+            bool _weakLogged;
 
             public int Player { get; }
             /// <summary>0 = หิวจัด, ค่าเต็ม = อิ่ม</summary>
@@ -118,8 +123,17 @@ namespace HollowChoir.Survival
             public bool Full => Value >= Max;
             /// <summary>true = กำลังอิ่มจากของดีที่กินเข้าไป</summary>
             public bool Fed => FedSeconds > 0;
-            /// <summary>true = หิวจนถึงขั้นเสียเลือด</summary>
+            /// <summary>true = หิวจนถึงขั้นเสียเลือด มีผลเฉพาะโหมดที่ starveDamages</summary>
             public bool Starving => Value <= Max * _owner.Config.hunger.starveBelow;
+            /// <summary>true = หิวจนอ่อนแรง หัวข้อ 12.2 ความหิวเบากว่าความมืด จึงลดกำลัง ไม่ได้ฆ่า</summary>
+            public bool Weak => Value <= Max * _owner.Config.hunger.weakBelow;
+
+            /// <summary>ตัวคูณความเร็วเดินเมื่ออ่อนแรง 1 = ปกติ</summary>
+            public float SpeedFactor => Weak ? _owner.Config.hunger.weakSpeed : 1f;
+            /// <summary>ตัวคูณ xp เมื่ออ่อนแรง 1 = ปกติ</summary>
+            public float XpFactor => Weak ? _owner.Config.hunger.weakXp : 1f;
+            /// <summary>ตะเกียงเผาเร็วขึ้นกี่เท่าเมื่ออ่อนแรง</summary>
+            public float BurnFactor => Weak ? _owner.Config.hunger.weakBurn : 1f;
 
             /// <summary>0-1 ที่เหลือ ใช้วาดแถบความหิว</summary>
             public float Fraction => Math.Max(0, Math.Min(1, Value / Max));
@@ -136,7 +150,13 @@ namespace HollowChoir.Survival
                     if (FedSeconds == 0) Log.Info("The meal wore off", new { player = Player }, chunk);
                 }
 
-                if (!Starving) { _starveDamage = 0; return; }
+                if (Weak && !_weakLogged)
+                {
+                    _weakLogged = true;
+                    Log.Info("Hunger is slowing the player down", new { player = Player, value = (int)Value, weakBelow = _owner.Config.hunger.weakBelow, speed = _owner.Config.hunger.weakSpeed }, chunk);
+                }
+
+                if (!Starving || !_owner._vitals.Mode.starveDamages) { _starveDamage = 0; return; }
                 if (!wasStarving) Log.Warn("The player is starving", new { player = Player, value = (int)Value, max = Max }, null, chunk);
 
                 _starveDamage += seconds * _owner.Config.hunger.starveDamagePerSecond;
@@ -154,6 +174,7 @@ namespace HollowChoir.Survival
                 Value = Math.Min(max, Value + food.hunger);
                 if (food.fed) FedSeconds = _owner.Config.hunger.fedMinutes * 60;
                 _starveDamage = 0;
+                if (!Weak) _weakLogged = false;
                 Log.Info("Ate", new { player = Player, food.item, from = before, value = (int)Value, food.fed, FedSeconds = (int)FedSeconds }, chunk);
             }
 
@@ -162,6 +183,7 @@ namespace HollowChoir.Survival
                 Value = hunger;
                 FedSeconds = fedSeconds;
                 _starveDamage = 0;
+                _weakLogged = Weak;
             }
 
             public HungerSave ToSave()

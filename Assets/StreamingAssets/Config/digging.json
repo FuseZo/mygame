@@ -1,4 +1,5 @@
 {
+    "freePlacement": true,
     "reach": 2.0,
     "dig": [
         {

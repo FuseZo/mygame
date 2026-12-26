@@ -169,7 +169,8 @@ namespace HollowChoir.World
             DiggingConfig.Block type = Config.blocks[block];
             Log.Received("build", new { x, y, type.id, occupied, has = items.Count(type.item) }, chunk);
 
-            problem = ProblemWith(x, y, ground, type, occupied);
+            // หัวข้อ 12.3: ปิดการวางบล็อกอิสระได้จากไฟล์ เหลือไว้แค่การสร้างแบบโครงเงาซึ่งจะมาพร้อมขั้น G
+            problem = Config.freePlacement ? ProblemWith(x, y, ground, type, occupied) : DiggingConfig.FreePlacementOff;
             if (problem == null && !items.TryTake(type.item, type.cost)) problem = "needs " + type.cost + " " + type.item;
             if (problem != null)
             {

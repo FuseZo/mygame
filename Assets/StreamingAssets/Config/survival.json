@@ -8,6 +8,10 @@
     "perMinute": 1.6,
     "starveDamagePerSecond": 2,
     "starveBelow": 0.1,
+    "weakBelow": 0.4,
+    "weakSpeed": 0.72,
+    "weakXp": 0.6,
+    "weakBurn": 1.25,
     "fedMinutes": 5,
     "fedXpBonus": 0.25,
     "sleepHeal": 25,
@@ -88,7 +92,8 @@
       "reviveByFriend": true,
       "loseItemsOnDeath": 0,
       "hungerRate": 0.0,
-      "darkRate": 0.0
+      "darkRate": 0.0,
+      "starveDamages": false
     },
     {
       "id": "normal",
@@ -98,7 +103,8 @@
       "reviveByFriend": true,
       "loseItemsOnDeath": 0,
       "hungerRate": 1.0,
-      "darkRate": 1.0
+      "darkRate": 1.0,
+      "starveDamages": false
     },
     {
       "id": "calling",
@@ -108,7 +114,8 @@
       "reviveByFriend": true,
       "loseItemsOnDeath": 1,
       "hungerRate": 1.6,
-      "darkRate": 1.5
+      "darkRate": 1.5,
+      "starveDamages": true
     }
   ]
 }
