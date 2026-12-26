@@ -10,9 +10,10 @@ namespace HollowChoir.Game
     {
         static readonly ModuleLog Log = GameLog.For("WorldGen");
 
-        /// <summary>แผนที่จาก surface.json และ surface_tiles.json พร้อมกฎจาก farming.json</summary>
+        /// <summary>แผนที่จาก surface.json และ surface_tiles.json พร้อมกฎจาก farming.json และ digging.json</summary>
+        /// <param name="digging">ใช้รู้ว่าวางอะไรบนดินได้บ้าง null = บนดินวางอะไรไม่ได้</param>
         /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว) ห้ามเล่นต่อด้วยค่าอื่น เพราะจะไม่ตรงกับเซฟเดิม</returns>
-        public static bool TryCreateFarm(long worldSeed, CraftingConfig crafting, out Farm farm)
+        public static bool TryCreateFarm(long worldSeed, CraftingConfig crafting, DiggingConfig digging, out Farm farm)
         {
             farm = null;
             if (!UndergroundLoader.TryRead("surface.json", out SurfaceConfig config)) return false;
@@ -34,7 +35,7 @@ namespace HollowChoir.Game
 
             try
             {
-                farm = new Farm(map, farming, crafting);
+                farm = new Farm(map, farming, crafting, digging);
             }
             catch (Exception ex)
             {

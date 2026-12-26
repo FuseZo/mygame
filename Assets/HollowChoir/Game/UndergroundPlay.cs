@@ -41,7 +41,7 @@ namespace HollowChoir.Game
 
         public override string Name => "Underground";
 
-        public override string Help => "WASD: walk     Hold left click: dig with what you hold     Right click: place     1-9 or wheel: hand     Tab: bag";
+        public override string Help => "WASD: walk     Hold left click: dig with the tool you hold     Right click: place or remove     1-9 or wheel: hand     Tab: bag";
 
         /// <summary>สิ่งที่ถืออยู่กำหนดว่าคลิกซ้ายและคลิกขวาทำอะไร หัวข้อ 10 ขั้น E</summary>
         public override string Choices
@@ -270,10 +270,10 @@ namespace HollowChoir.Game
                 Session.Message = "Step off it first";
             }
 
-            // ต้องถือเครื่องมือถึงจะขุดด้วย speed ของมันได้ หัวข้อ 10 ขั้น E
+            // ต้องถือเครื่องมือจริงจึงขุดได้ เกมไม่เลือกอันที่ดีที่สุดให้อีกแล้ว หัวข้อ 10 ขั้น E
             CraftingConfig.Tool tool = Session.Crafting.ToolOrHands(Session.Items);
-            bool holdingTool = Session.Crafting.ToolInHand(Session.Items) != null;
-            bool strongEnough = rule != null && tool.tier >= rule.tier;
+            string cannotDig = rule == null ? null : Session.Crafting.DigProblem(rule, Session.Items);
+            bool strongEnough = rule != null && cannotDig == null;
             _progress.gameObject.SetActive(strongEnough);
             if (rule == null)
             {
@@ -290,10 +290,14 @@ namespace HollowChoir.Game
 
             if (!strongEnough)
             {
-                string needs = Session.Crafting.WeakestToolFor(rule.tier).id;
-                Session.Message = holdingTool || Session.Held == null ? "Digging " + rule.id + " needs a " + needs
-                    : "You hold " + Session.HeldLabel + ", a " + needs + " digs " + rule.id;
+                Session.Message = cannotDig;
                 return;
+            }
+            // มือเปล่าขุด tier 0 ได้จริงตาม digging.json จึงต้องบอก ว่าทำไมมันช้า
+            if (Input.GetMouseButtonDown(0))
+            {
+                string slow = Session.Crafting.SlowHandsHint(Session.Items);
+                if (slow != null) Session.Message = slow;
             }
 
             // ขุดต่อทั้งที่ของใหม่ล้นกระเป๋า คือของหายเงียบ ๆ จึงไม่ให้ได้ขุด

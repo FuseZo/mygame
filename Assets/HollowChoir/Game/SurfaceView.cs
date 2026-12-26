@@ -18,9 +18,13 @@ namespace HollowChoir.Game
 
         readonly Farm _farm;
         readonly Dictionary<ChunkCoord, MeshFilter> _chunks = new Dictionary<ChunkCoord, MeshFilter>();
+        /// <summary>ก้อนที่ผู้เล่นวางไว้ วาดด้วยสีล้วนจึงต้องใช้ material ของบล็อก ไม่ใช่ของภาพ</summary>
+        MeshFilter _builds;
+        readonly Material _blocks;
 
-        public SurfaceView(Farm farm, Material material, Transform parent)
+        public SurfaceView(Farm farm, Material material, Material blocks, Transform parent)
         {
+            _blocks = blocks;
             _farm = farm;
             int first = -SurfaceMap.Scenery / ChunkSize, last = (farm.Map.Size + SurfaceMap.Scenery - 1) / ChunkSize;
             for (int y = first; y <= last; y++)
@@ -33,6 +37,49 @@ namespace HollowChoir.Game
             }
 
             UndergroundView.CreateObject("Buildings", Buildings(farm.Map).ToMesh("Buildings"), material, parent);
+            if (_blocks != null) _builds = UndergroundView.CreateObject("Surface builds", Builds(farm).ToMesh("Surface builds"), _blocks, parent);
+        }
+
+        /// <summary>วาดใหม่หลังวางหรือรื้อก้อนบนดิน ซึ่งไม่ได้อยู่เป็น chunk เดียวกับพื้น</summary>
+        public void RefreshBuilds()
+        {
+            if (_builds == null) return;
+            Object.Destroy(_builds.sharedMesh); // Unity ไม่ลบ mesh ให้เอง
+            _builds.sharedMesh = Builds(_farm).ToMesh(_builds.name);
+        }
+
+        /// <summary>
+        /// ก้อนที่วางไว้บนดินเป็นสี่เหลี่ยม iso สีล้วน เหมือนกำแพงใต้ดินแต่อยู่ในมุมมองของแผนที่บนดิน
+        /// หนึ่งช่องกว้าง 1 หน่วย ฝาบนยกขึ้นตามความสูงของ block
+        /// </summary>
+        public static MeshData Builds(Farm farm)
+        {
+            var mesh = new MeshData();
+            SurfaceBuilds builds = farm.Placed;
+            if (builds == null) return mesh;
+
+            foreach ((int x, int y) in builds.Positions)
+            {
+                string id = builds.IdAt(x, y);
+                DiggingConfig.Block type = builds.TypeAt(x, y);
+                Cube(mesh, x, y, type != null && type.solid ? 0.8f : 0.18f, PlaceholderMeshes.LookOf(id));
+            }
+            return mesh;
+        }
+
+        /// <summary>ก้อนหนึ่งช่อง กล้องอยู่ด้าน -z จึงวาดแค่ฝาบนกับสองด้านที่หันมาหาจอ</summary>
+        static void Cube(MeshData mesh, int x, int y, float height, Color32 color)
+        {
+            Vector3 top = ToScene(x, y), right = ToScene(x + 1, y), near = ToScene(x + 1, y + 1), left = ToScene(x, y + 1);
+            Vector3 high = new Vector3(0, height, 0);
+            mesh.Quad(top, left, near, right, color); // ฝาบน
+            mesh.Quad(top, top + high, left + high, left, Shade(color, 0.72f)); // ด้านซ้าย
+            mesh.Quad(near, near + high, top + high, top, Shade(color, 0.52f)); // ด้านขวา
+        }
+
+        static Color32 Shade(Color32 color, float light)
+        {
+            return new Color32((byte)(color.r * light), (byte)(color.g * light), (byte)(color.b * light), 255);
         }
 
         /// <summary>ตำแหน่งในฉากของจุดบนแผนที่ z ใช้เรียงวัตถุ</summary>

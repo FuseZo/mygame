@@ -54,7 +54,7 @@ namespace HollowChoir.Game
         /// <summary>พื้นที่ UI ที่วาดในเฟรมก่อน ใช้กันคลิกบนแถบของไปถูกแผนที่</summary>
         readonly List<Rect> _uiRects = new List<Rect>();
 
-        const int SlotPixels = 44;
+        const int SlotPixels = 54;
         const int SlotGap = 4;
         HollowChoir.Progression.Skills _progress;
         HollowChoir.Survival.SurvivalState _survival;
@@ -99,7 +99,7 @@ namespace HollowChoir.Game
             if (!SurvivalLoader.TryCreateState(worldSeed, _ground.Config, out _survival)) return false;
             if (!UndergroundLoader.TryRead("farming.json", out FarmingConfig crops)) return false;
             if (!UndergroundLoader.TryCreateCrafting(_ground.Config, crops, out Crafting crafting)) return false;
-            if (!SurfaceLoader.TryCreateFarm(worldSeed, crafting.Config, out _farm)) return false;
+            if (!SurfaceLoader.TryCreateFarm(worldSeed, crafting.Config, _ground.Config, out _farm)) return false;
             if (!UndergroundLoader.TryCreateItems(out _itemRules)) return false;
             if (!UndergroundLoader.TryClassifyItems(_itemRules, _ground.Config, crafting.Config, crops, _survival.Config)) return false;
 
@@ -107,15 +107,18 @@ namespace HollowChoir.Game
             var items = new Inventory(_itemRules);
             _saves = new WorldSaves(WorldSaves.DefaultDirectory);
             if (!TryRestore(clock, items, out WorldSave save)) return false;
+            if (save == null) GiveStartingKit(items);
+
 
             camera.orthographic = true;
             camera.nearClipPlane = 0.1f;
             camera.farClipPlane = CameraRange;
             camera.clearFlags = CameraClearFlags.SolidColor;
             var spriteMaterial = new Material(sprites) { mainTexture = atlas };
+            var blockMaterial = new Material(blocks);
             _session = new PlaySession(camera, new GameCamera(cameraConfig), _progress, _survival, cameraSize, _ground.Config.reach, clock, items, crafting, new PlayerBody(spriteMaterial, transform));
-            _surface = new SurfacePlay(_session, _farm, spriteMaterial, transform);
-            _underground = new UndergroundPlay(_session, _ground, loadRadius, new Material(blocks), spriteMaterial, transform);
+            _surface = new SurfacePlay(_session, _farm, spriteMaterial, blockMaterial, transform);
+            _underground = new UndergroundPlay(_session, _ground, loadRadius, blockMaterial, spriteMaterial, transform);
             _underground.SetVisible(false);
             _map = _surface;
             if (save != null) MoveTo(save.onSurface ? (PlayMap)_surface : _underground, save.playerX, save.playerY);
@@ -125,6 +128,16 @@ namespace HollowChoir.Game
             _nextSave = Time.time + AutosaveSeconds;
             Log.Info("Game ready", new { worldSeed, map = _map.Name, day = clock.Day, milliseconds = watch.ElapsedMilliseconds });
             return true;
+        }
+
+        /// <summary>
+        /// ของที่โลกใหม่ให้ หัวข้อ 10 ขั้น E ต้องมีสิ่วติดตัว เพราะเกมไม่เลือกเครื่องมือให้อัตโนมัติแล้ว
+        /// น้ำมันตะเกียงสองขวดสอนให้กด G ก่อนที่ตะเกียงจะดับกลางโพรง
+        /// </summary>
+        void GiveStartingKit(Inventory items)
+        {
+            foreach (KeyValuePair<string, int> grant in _itemRules.StartingItems())
+                Log.Info("Starting kit", new { item = grant.Key, wanted = grant.Value, left = items.Add(grant.Key, grant.Value) });
         }
 
         static bool TryLoad<T>(string name, out T asset) where T : UnityEngine.Object
@@ -384,7 +397,8 @@ namespace HollowChoir.Game
             if (mine == null || mine.Downs == _downsSeen) return;
             _downsSeen = mine.Downs;
 
-            string[] lost = mine.TakeItemsFromDeath(_session.Items, _map.PlayerChunk);
+            // เสียงเอาของที่ยังไม่ใช้คืน แต่ไม่เอาเครื่องมือชิ้นเดียวที่ทำให้ขุดต่อได้
+            string[] lost = mine.TakeItemsFromDeath(_session.Items, _map.PlayerChunk, id => _itemRules.IsTool(id));
             SurfaceBuilding home = _farm.Map.Home;
             MoveTo(_surface, home.DoorX + 0.5f, home.DoorY + 0.5f);
             mine.Recover(_surface.PlayerChunk, "at home");
@@ -520,9 +534,9 @@ namespace HollowChoir.Game
             }
             if (id == null) return;
 
-            if (items.IsHotbar(slot)) GUI.Label(new Rect(box.x + 3, box.y + 1, 26, 14), ((slot + 1) % 10) + "");
-            GUI.Label(new Rect(box.x + 2, box.y + 13, box.width - 4, 24), Short(items.Rules.LabelOf(id)));
-            GUI.Label(new Rect(box.x + 2, box.y + box.height - 14, box.width - 5, 13), items.CountAt(slot) + "");
+            if (items.IsHotbar(slot)) GUI.Label(new Rect(box.x + 3, box.y + 1, 26, 12), ((slot + 1) % 10) + "", SlotNumber());
+            GUI.Label(new Rect(box.x + 1, box.y + 14, box.width - 2, box.height - 27), Short(items.Rules.LabelOf(id)), SlotName());
+            GUI.Label(new Rect(box.x + 1, box.y + box.height - 13, box.width - 4, 12), items.CountAt(slot) + "", SlotCount());
             GUI.Label(box, new GUIContent("", items.Rules.LabelOf(id) + " x" + items.CountAt(slot) + "   " + (items.Rules.VerbOf(id) ?? "carry only")));
         }
 
@@ -564,18 +578,56 @@ namespace HollowChoir.Game
             }
         }
 
-        /// <summary>ชื่อของถูกตัดเป็น 2-3 บรรทัดให้ลงในช่อง 44 พิกเซล</summary>
+        GUIStyle _slotNumberStyle, _slotNameStyle, _slotCountStyle;
+
+        /// <summary>ตัวเลขนิดเดียวมุมบนซ้าย ต้องไม่กินที่ชื่อของ</summary>
+        GUIStyle SlotNumber()
+        {
+            return _slotNumberStyle ?? (_slotNumberStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 9,
+                alignment = TextAnchor.UpperLeft,
+                wordWrap = false,
+                clipping = TextClipping.Clip
+            });
+        }
+
+        /// <summary>ชื่อของ 2 บรรทัดกลางช่อง คำเดียวที่ยาวเกินจึงตัดด้วย ... (ชื่อHover ดูที่ tooltip)</summary>
+        GUIStyle SlotName()
+        {
+            return _slotNameStyle ?? (_slotNameStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                clipping = TextClipping.Clip
+            });
+        }
+
+        GUIStyle SlotCount()
+        {
+            return _slotCountStyle ?? (_slotCountStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.LowerRight,
+                wordWrap = false,
+                clipping = TextClipping.Clip
+            });
+        }
+
+        /// <summary>ชื่อของตัดเป็น 2 บรรทัด บรรทัดละไม่เกิน 8 ตัวอักษร ให้ลงในช่อง 44 พิกเซล</summary>
         static string Short(string label)
         {
             string[] parts = label.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length <= 1) return Cut(label);
-            if (parts.Length == 2) return Cut(parts[0]) + "\n" + Cut(parts[1]);
-            return Cut(parts[0]) + "\n" + parts[1] + "\n" + parts[2];
+            if (parts.Length == 2) return parts[0] + "\n" + parts[1];
+            return parts[0] + "\n" + parts[1] + " " + parts[2];
         }
 
+        /// <summary>คำยาวเกิน 8 ตัวอักษร (เช่น iron_bloom) จึงค่อยตัดต่อท้ายด้วย …</summary>
         static string Cut(string word)
         {
-            return word.Length <= 9 ? word : word.Substring(0, 9);
+            return word.Length <= 8 ? word : word.Substring(0, 7) + "…";
         }
 
         /// <summary>ความสูงของกล่องสถานะ ใช้เลื่อนกล่องข้อมูลลงไปข้างล่าง</summary>
@@ -745,7 +797,8 @@ namespace HollowChoir.Game
             string use = _map.UseHere == UseKind.GoDown ? "E: go underground" : _map.UseHere == UseKind.GoUp ? "E: climb to the village" : _map.UseHere == UseKind.Sleep ? "E: sleep until morning" : "";
             string text = "Day " + clock.Day + "  " + clock.Hour.ToString("00") + ":" + clock.Minute.ToString("00") + "  " + _map.Name + "     " + use
                 + "\n" + _map.Help + "     C: craft     Tab: bag"
-                + "\nHeld: " + _session.HeldLabel + "     Bag: " + (items == "" ? "-" : items)
+                // มือที่ถืออยู่มีปุ่ม Hand และบรรทัด Hand ของแผนที่บอกอยู่แล้ว จึงไม่ต้องพิมพ์ซ้ำ
+                + "\nBag: " + (items == "" ? "-" : items)
                 + "\n" + _session.SkillSummary() + "     K: skills  F: eat  G: oil"
                 + "\n" + _map.Choices
                 + "\n" + _session.Message

@@ -63,6 +63,9 @@ namespace HollowChoir.World
         readonly int _width;
         readonly int _height;
 
+        /// <summary>กำแพงและโต๊ะงานที่ผู้เล่นวางไว้บนดิน หัวข้อ 10 ว่างไม่ได้ถ้าไม่มี digging.json</summary>
+        public SurfaceBuilds Placed { get; private set; }
+
         public SurfaceMap Map { get; }
 
         public FarmingConfig Config { get; }
@@ -74,12 +77,14 @@ namespace HollowChoir.World
         public IReadOnlyDictionary<(int x, int y), int> Picked => _picked;
 
         /// <exception cref="ArgumentException">farming.json ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
-        public Farm(SurfaceMap map, FarmingConfig config, CraftingConfig crafting)
+        /// <param name="digging">ใช้รู้ว่ามี block อะไรวางบนดินได้บ้าง เว้นว่าง = บนดินวางอะไรไม่ได้</param>
+        public Farm(SurfaceMap map, FarmingConfig config, CraftingConfig crafting, DiggingConfig digging = null)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
             List<string> problems = config.Validate(map, crafting);
             if (problems.Count > 0) throw new ArgumentException("Invalid farming config: " + string.Join("; ", problems));
 
+            Placed = digging == null ? null : new SurfaceBuilds(digging);
             Map = map;
             Config = config;
             _wild = config.wild.ToDictionary(plant => plant.id);
@@ -260,7 +265,8 @@ namespace HollowChoir.World
                     growth = _soil[i].Growth
                 }).ToArray(),
                 picked = _picked.OrderBy(plant => plant.Key.y).ThenBy(plant => plant.Key.x)
-                    .Select(plant => new FarmSave.Pick { x = plant.Key.x, y = plant.Key.y, morning = plant.Value }).ToArray()
+                    .Select(plant => new FarmSave.Pick { x = plant.Key.x, y = plant.Key.y, morning = plant.Value }).ToArray(),
+                placed = Placed?.Save() ?? new FarmSave.Placed[0]
             };
         }
 
@@ -275,6 +281,7 @@ namespace HollowChoir.World
             }
 
             foreach (FarmSave.Pick plant in save.picked) _picked[(plant.x, plant.y)] = plant.morning;
+            Placed?.Restore(save.placed);
         }
     }
 }

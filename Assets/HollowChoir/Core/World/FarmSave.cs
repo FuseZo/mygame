@@ -19,6 +19,16 @@ namespace HollowChoir.World
             public int growth;
         }
 
+        /// <summary>สิ่งที่ผู้เล่นวางไว้บนแผนที่บนดิน หัวข้อ 10</summary>
+        [Serializable]
+        public sealed class Placed
+        {
+            public int x;
+            public int y;
+            /// <summary>id ของ block ใน digging.json</summary>
+            public string block;
+        }
+
         /// <summary>พืชป่าที่เก็บไปแล้ว</summary>
         [Serializable]
         public sealed class Pick
@@ -31,12 +41,16 @@ namespace HollowChoir.World
         public string[] crops = new string[0];
         public Plot[] soil = new Plot[0];
         public Pick[] picked = new Pick[0];
+        /// <summary>กำแพง ทางเดิน และโต๊ะงานที่ผู้เล่นวางไว้บนดิน เซฟก่อนหน้าจะว่าง</summary>
+        public Placed[] placed = new Placed[0];
 
         /// <exception cref="FormatException">ใช้กับฟาร์มนี้ไม่ได้</exception>
         internal void Check(Farm farm)
         {
             SurfaceConfig.Field field = farm.Map.Config.field;
-            if (crops == null || soil == null || picked == null || soil.Contains(null) || picked.Contains(null)
+            if (crops == null || soil == null || picked == null || placed == null || placed.Contains(null)
+                || placed.Any(entry => entry.x < 0 || entry.y < 0 || entry.x >= farm.Map.Size || entry.y >= farm.Map.Size)
+                || soil.Contains(null) || picked.Contains(null)
                 || soil.Any(plot => plot.crop < 0 || plot.crop > crops.Length || plot.growth < 0 || plot.growth > byte.MaxValue))
                 throw new FormatException("Cannot use this save: the farm is damaged");
 
