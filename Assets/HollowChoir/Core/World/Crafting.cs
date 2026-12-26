@@ -23,10 +23,31 @@ namespace HollowChoir.World
             Config = config;
         }
 
-        /// <summary>เครื่องมือขุดที่ดีที่สุดในกระเป๋า ไม่มีเลย = มือเปล่า</summary>
+        /// <summary>เครื่องมือขุดที่ดีที่สุดในกระเป๋า ใช้บอกผู้เล่นว่าคราฟต์อะไรต่อได้</summary>
         public CraftingConfig.Tool BestTool(Inventory items)
         {
             return Config.tools.Where(tool => items.Count(tool.id) > 0).OrderByDescending(tool => tool.tier).ThenByDescending(tool => tool.speed).FirstOrDefault() ?? BareHands;
+        }
+
+        /// <summary>เครื่องมือที่ดีที่สุดในกระเป๋าที่ถืออยู่จริง ๆ หัวข้อ 10 ขั้น E</summary>
+        /// <returns>null = ช่องที่เลือกไม่ใช่เครื่องมือ</returns>
+        public CraftingConfig.Tool ToolInHand(Inventory items)
+        {
+            if (items == null) return null;
+            string held = items.Held;
+            return Config.tools.FirstOrDefault(tool => string.Equals(tool.id, held, StringComparison.Ordinal));
+        }
+
+        /// <summary>ถืออะไรอยู่ก็ขุดด้วยอย่างนั้น ถือของที่ไม่ใช่เครื่องมือ = มือเปล่า</summary>
+        public CraftingConfig.Tool ToolOrHands(Inventory items)
+        {
+            return ToolInHand(items) ?? BareHands;
+        }
+
+        /// <summary>id นี้คือเครื่องมือที่ขุดหรือทำไร่ได้ไหม</summary>
+        public bool IsTool(string id)
+        {
+            return id != null && Config.tools.Any(tool => tool.id == id);
         }
 
         /// <summary>เครื่องมือขั้นต่ำสุดที่ขุดของ tier นี้ได้ ใช้บอกผู้เล่นว่าต้องทำอะไร</summary>
@@ -63,7 +84,10 @@ namespace HollowChoir.World
             if (!string.IsNullOrEmpty(recipe.station) && !isNear(recipe.station)) return "stand near a " + recipe.station;
 
             string[] missing = recipe.needs.Where(need => items.Count(need.item) < need.amount).Select(need => need.amount - items.Count(need.item) + " more " + need.item).ToArray();
-            return missing.Length == 0 ? null : "needs " + string.Join(" and ", missing);
+            if (missing.Length > 0) return "needs " + string.Join(" and ", missing);
+
+            // วัสดุถูกกินไปแล้วแต่ที่ทำมายัดไม่ลง คือของหายโดยที่ผู้เล่นไม่ได้ตัดสินใจ
+            return items.CanFit(recipe.item, recipe.amount) ? null : "your bag has no room for " + recipe.item;
         }
     }
 }

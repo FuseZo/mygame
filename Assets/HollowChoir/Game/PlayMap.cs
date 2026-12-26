@@ -44,6 +44,9 @@ namespace HollowChoir.Game
             Player = player;
         }
 
+        /// <summary>เมาส์อยู่เหนือแถบของหรือแผง UI เกมจะไม่ขุด วาง ปลูก ให้ UI กินคลิกก่อน</summary>
+        public bool MouseOnUi { get; set; }
+
         public HollowChoir.Progression.Skills.PlayerSkills Mine => Skills?.Of(LocalPlayer);
 
         /// <summary>เลือดของเครื่องนี้</summary>
@@ -60,6 +63,19 @@ namespace HollowChoir.Game
 
         /// <summary>ลมของเครื่องนี้ หัวข้อ 9 ขั้น D</summary>
         public HollowChoir.Survival.Breath.PlayerBreath LocalBreath => Survival?.Breath.Of(LocalPlayer);
+
+        /// <summary>id ของที่อยู่ในมือ ช่องที่เลือกในแถบของ null = มือเปล่า หัวข้อ 10 ขั้น E</summary>
+        public string Held => Items == null ? null : Items.Held;
+
+        /// <summary>ชื่อของที่อยู่ในมือพร้อมจำนวน ใช้พิมพ์บนจอ</summary>
+        public string HeldLabel
+        {
+            get
+            {
+                string held = Held;
+                return held == null ? "empty hand" : Items.Rules.LabelOf(held) + (Items.HeldCount > 1 ? " x" + Items.HeldCount : "");
+            }
+        }
 
         /// <summary>กี่ครั้งที่เลเวลขึ้น ใช้เป็นสัญญาณให้ไปตรวจเงื่อนไขบอสใหม่</summary>
         public int LevelChanges { get; private set; }
@@ -147,10 +163,8 @@ namespace HollowChoir.Game
         /// <summary>คำอธิบายปุ่ม</summary>
         public abstract string Help { get; }
 
-        /// <summary>รายการที่เลือกด้วยปุ่มตัวเลข</summary>
+        /// <summary>ของที่ถืออยู่ในมือทำอะไรได้กับแผนที่นี้ หัวข้อ 10 ขั้น E</summary>
         public abstract string Choices { get; }
-
-        public abstract int ChoiceCount { get; }
 
         /// <summary>ตำแหน่งและช่องที่ชี้ ใช้ตอนตรวจบัก</summary>
         public abstract string Details { get; }
@@ -242,8 +256,6 @@ namespace HollowChoir.Game
 
         /// <summary>เรียกทุกเฟรมหลังตัวละครเดินแล้ว</summary>
         public abstract void Update();
-
-        public abstract void Choose(int choice);
 
         /// <summary>มีสิ่งก่อสร้าง id นี้อยู่ในระยะเอื้อมหรือไม่</summary>
         public abstract bool IsNear(string block);

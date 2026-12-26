@@ -99,8 +99,8 @@
       ],
       "solid": true,
       "seconds": 0.6,
-      "item": "stone",
-      "cost": 10
+      "item": "workbench",
+      "cost": 1
     },
     {
       "id": "rubble",

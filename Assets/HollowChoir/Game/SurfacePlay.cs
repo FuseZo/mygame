@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using HollowChoir.Logging;
 using HollowChoir.World;
@@ -34,16 +35,22 @@ namespace HollowChoir.Game
         bool _snapCamera;
         float _workSeconds;
         Vector2Int? _planted;
-        int _crop;
 
         public override string Name => "Village";
 
-        public override string Help => "WASD: walk     Hold left click: gather, till, water, harvest     Right click: plant";
+        public override string Help => "WASD: walk     Hold left click: gather, till, water, harvest     Right click: plant the seed you hold     1-9 or wheel: hand     Tab: bag";
 
-        public override string Choices => "Plant: " + string.Join("  ", _farm.Config.crops.Select((crop, i) =>
-            (i == _crop ? "> " : "   ") + (i + 1) + " " + crop.id + " (" + Session.Items.Count(crop.seed) + " seeds, " + crop.days + " days)"));
-
-        public override int ChoiceCount => _farm.Config.crops.Length;
+        /// <summary>เมล็ดในมือคือสิ่งที่คลิกขวาจะปลูก หัวข้อ 10 ขั้น E</summary>
+        public override string Choices
+        {
+            get
+            {
+                int crop = _farm.CropFor(Session.Held);
+                if (crop >= 0) return "Hand: " + Session.HeldLabel + "\nPlant: " + _farm.Config.crops[crop].id + " (" + _farm.Config.crops[crop].days + " days)";
+                if (Session.Held == null) return "Hand: empty, hold seeds to plant (1-9 or Tab)";
+                return "Hand: " + Session.HeldLabel;
+            }
+        }
 
         public override string Details => "Player " + Describe(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y))
             + "\nMouse  " + (Target is Vector2Int target ? Describe(target.x, target.y) + (TargetInReach ? "" : "  (too far)") : "-")
@@ -130,6 +137,18 @@ namespace HollowChoir.Game
         }
 
         /// <summary>ชื่อกิจกรรมใน skills.json ของงานฟาร์มแต่ละแบบ</summary>
+        /// <summary>คำกริยาของงานไร่ ใช้พิมพ์บอกว่าต้องถืออะไรจึงทำได้</summary>
+        static string WorkVerb(FarmJobKind kind)
+        {
+            switch (kind)
+            {
+                case FarmJobKind.Till: return "till";
+                case FarmJobKind.Water: return "water";
+                case FarmJobKind.Harvest: return "harvest";
+                default: return "gather";
+            }
+        }
+
         static string FarmAction(FarmJobKind kind)
         {
             switch (kind)
@@ -213,8 +232,16 @@ namespace HollowChoir.Game
         void Work()
         {
             Vector2Int tile = Target.GetValueOrDefault();
+            if (Session.MouseOnUi)
+            {
+                _working = null;
+                _progress.gameObject.SetActive(false);
+                return;
+            }
+
             FarmJob job = Input.GetMouseButton(0) && TargetInReach ? _farm.JobAt(tile.x, tile.y) : default;
-            bool hasTool = job.Tool == null || Session.Items.Count(job.Tool) > 0;
+            // ต้องถือ Tools ที่งานนั้นต้องการ ไม่ใช่แค่มีในกระเป๋า หัวข้อ 10 ขั้น E
+            bool hasTool = job.Tool == null || string.Equals(Session.Held, job.Tool, StringComparison.Ordinal);
             _progress.gameObject.SetActive(job.Kind != FarmJobKind.None && hasTool);
             if (job.Kind == FarmJobKind.None)
             {
@@ -231,7 +258,8 @@ namespace HollowChoir.Game
 
             if (!hasTool)
             {
-                Session.Message = "You need a " + job.Tool + " here, make one near a workbench";
+                Session.Message = Session.Items.Count(job.Tool) > 0 ? "Hold the " + job.Tool + " (1-9) to " + WorkVerb(job.Kind)
+                    : "You need a " + job.Tool + " here, make one near a workbench";
                 return;
             }
 
@@ -244,11 +272,11 @@ namespace HollowChoir.Game
 
             // ต้องอ่านก่อนเก็บเกี่ยว เพราะเก็บแล้วช่องจะว่าง
             string crop = job.Kind == FarmJobKind.Harvest ? _farm.CropAt(tile.x, tile.y)?.id : null;
-            Session.Message = _farm.Do(tile.x, tile.y, Session.Items);
+            Session.Message = _farm.Do(tile.x, tile.y, Session.Items, Session.Held ?? "");
             _view.Refresh(tile.x, tile.y);
 
             HollowChoir.Progression.Skills.XpResult xp = Session.Award(FarmAction(job.Kind), PlayerChunk);
-            if (crop != null && xp.Known && Session.RollsExtra(xp.Path))
+            if (crop != null && xp.Known && Session.RollsExtra(xp.Path) && Session.Items.CanFit(crop, 1))
             {
                 Session.Items.Add(crop, 1);
                 Session.Message += ", and one extra " + crop;
@@ -256,28 +284,30 @@ namespace HollowChoir.Game
             _working = null;
         }
 
-        public override void Choose(int choice)
-        {
-            _crop = choice;
-            PlayerLog.Received("choose crop", new { _farm.Config.crops[choice].id }, PlayerChunk);
-        }
-
-        /// <summary>คลิกขวาปลูกเมล็ดที่เลือกไว้ กดค้างแล้วลากปลูกหลายช่องได้</summary>
+        /// <summary>คลิกขวาปลูกเมล็ดที่อยู่ในมือ กดค้างแล้วลากปลูกหลายช่องได้</summary>
         void Plant()
         {
+            if (Session.MouseOnUi) return;
             if (!Input.GetMouseButton(1)) _planted = null;
             if (!Input.GetMouseButton(1) || !(Target is Vector2Int tile) || _planted == tile) return;
 
             _planted = tile;
-            string crop = _farm.Config.crops[_crop].id;
-            PlayerLog.Received("plant input", new { tile.x, tile.y, crop, inReach = TargetInReach }, PlayerChunk);
+            int chosen = _farm.CropFor(Session.Held);
+            string crop = chosen < 0 ? Session.HeldLabel : _farm.Config.crops[chosen].id;
+            PlayerLog.Received("plant input", new { tile.x, tile.y, crop, held = Session.Held, chosen, inReach = TargetInReach }, PlayerChunk);
             if (!TargetInReach)
             {
                 Session.Message = "Too far away";
                 return;
             }
 
-            if (_farm.TryPlant(tile.x, tile.y, _crop, Session.Items, out string problem))
+            if (chosen < 0)
+            {
+                Session.Message = "Hold a seed to plant it (1-9 or Tab)";
+                return;
+            }
+
+            if (_farm.TryPlant(tile.x, tile.y, chosen, Session.Items, out string problem))
             {
                 _view.Refresh(tile.x, tile.y);
                 Session.Award("farm:plant", PlayerChunk);

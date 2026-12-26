@@ -186,6 +186,7 @@ namespace UnityEngine
         None = 0, A = 97, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
         Alpha0 = 48, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, Alpha6, Alpha7, Alpha8, Alpha9,
         UpArrow = 273, DownArrow, RightArrow, LeftArrow, Space = 32, Escape = 27, Return = 13, LeftShift = 304, Mouse0 = 323, Mouse1, Mouse2,
+        Tab = 9, KeypadEnter = 259,
         F1 = 282, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
     }
     [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, HideInInspector = 2, DontSaveInEditor = 4, NotEditable = 8, DontSaveInBuild = 16, DontUnloadUnusedAsset = 32, DontSave = 52, HideAndDontSave = 61 }
@@ -459,6 +460,9 @@ namespace UnityEngine
         public static bool GetKeyDown(KeyCode key) => Held.Contains(key);
         public static bool GetMouseButton(int button) => Held.Contains(KeyCode.Mouse0 + button);
         public static bool GetMouseButtonDown(int button) => Held.Contains(KeyCode.Mouse0 + button);
+        /// <summary>ล้อเมาส์ เทสต์ตั้งค่านี้เพื่อเลื่อนแถบของ</summary>
+        public static float mouseScrollWheel;
+        public static float GetAxis(string name) => name == "Mouse ScrollWheel" ? mouseScrollWheel : 0f;
     }
 
     public static class Time
@@ -488,10 +492,19 @@ namespace UnityEngine
     {
         public static GUISkin skin = new GUISkin();
         public static Color color = Color.white;
-        public static void Box(Rect position, GUIContent content) { }
-        public static void Box(Rect position, string text) { }
-        public static void Label(Rect position, GUIContent content) { }
-        public static void Label(Rect position, string text) { }
+        public static Color contentColor = Color.white;
+        /// <summary>ข้อความที่เกมวาดในเดือนนี้ ใช้ตรวจ UI โดยไม่ต้องมีหน้าจอ</summary>
+        public static readonly List<string> Drawn = new List<string>();
+        /// <summary>ตั้งในเทสต์ = คลิกปุ่มที่เขียนข้อความนี้</summary>
+        public static string Clicked;
+
+        public static void Box(Rect position, GUIContent content) { Drawn.Add("box " + content.text); }
+        public static void Box(Rect position, string text) { Drawn.Add("box " + text); }
+        public static void Label(Rect position, GUIContent content) { Drawn.Add("label " + content.text); }
+        public static void Label(Rect position, string text) { Drawn.Add("label " + text); }
+        public static bool Button(Rect position, string text) { Drawn.Add("button " + text); return Clicked != null && Clicked == text; }
+        public static bool Button(Rect position, GUIContent content) { Drawn.Add("button " + content.text); return Clicked != null && Clicked == content.text; }
+        public static void Clear() { Drawn.Clear(); Clicked = null; }
     }
 
     public class GUISkin { public GUIStyle label = new GUIStyle(); }
@@ -504,8 +517,10 @@ namespace UnityEngine
     public struct GUIContent
     {
         public string text;
-        public GUIContent(string text) { this.text = text; }
-        public static GUIContent none => new GUIContent("");
+        public string tooltip;
+        public GUIContent(string text) { this.text = text; tooltip = null; }
+        public GUIContent(string text, string tooltip) { this.text = text; this.tooltip = tooltip; }
+        public static GUIContent none => new GUIContent("", null);
     }
 
     /// <summary>ที่อยู่ของโปรเจกต์และไฟล์ชั่วคราวที่ shim ต้องรู้</summary>

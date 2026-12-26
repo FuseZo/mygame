@@ -18,6 +18,8 @@ namespace HollowChoir.World
         {
             public string id;
             public int count;
+            /// <summary>หมายเลขช่องจริงบวกหนึ่ง 0 = เซฟรุ่นก่อนที่ยังไม่มีแถบของ</summary>
+            public int slot;
         }
 
         [Serializable]
@@ -41,7 +43,9 @@ namespace HollowChoir.World
         public const int BeforeHunger = 4;
         /// <summary>5 = ก่อนมีเชื้อเพลิงตะเกียงและความระแวง ยังอ่านได้ ตะเกียงเต็มและไม่วิตก</summary>
         public const int BeforeLamp = 5;
-        public const int CurrentVersion = 6;
+        /// <summary>6 = ก่อนมีแถบของ ยังอ่านได้ ของถูกเรียงลงช่องเอง</summary>
+        public const int BeforeHotbar = 6;
+        public const int CurrentVersion = 7;
 
         public int version;
         public long worldSeed;
@@ -63,6 +67,8 @@ namespace HollowChoir.World
         public string mode;
         public VitalsSave[] vitals = new VitalsSave[0];
         public HungerSave[] hunger = new HungerSave[0];
+        /// <summary>ช่องที่เลือกไว้ในแถบของ หัวข้อ 10 ขั้น E บวกหนึ่ง 0 = ไม่เคยเลือก</summary>
+        public int selected;
         /// <summary>เชื้อเพลิงตะเกียงเหลือเท่าไร หัวข้อ 9 ขั้น C</summary>
         public LampSave[] lamp = new LampSave[0];
         /// <summary>ความระแวงที่สะสมไว้ หัวข้อ 9 ขั้น D</summary>
@@ -93,7 +99,12 @@ namespace HollowChoir.World
                 onSurface = onSurface,
                 playerX = playerX,
                 playerY = playerY,
-                items = items.Items.Select(item => new Item { id = item.Key, count = item.Value }).ToArray(),
+                // เก็บเลขช่องด้วย เพื่อกด 1-9 แล้วได้ถือของชิ้นเดิมเหมือนตอนที่ปิดเกม
+                items = Enumerable.Range(0, items.SlotCount)
+                    .Where(slot => items.ItemAt(slot) != null)
+                    .Select(slot => new Item { id = items.ItemAt(slot), count = items.CountAt(slot), slot = slot + 1 })
+                    .ToArray(),
+                selected = items.Selected + 1,
                 blocks = Array.ConvertAll(ground.Config.blocks, block => block.id),
                 chunks = chunks.ToArray(),
                 farm = farm.Save(),
@@ -140,7 +151,18 @@ namespace HollowChoir.World
                 for (int i = 0; i < chunk.tiles.Length; i++)
                     ground.Edits.Set(chunk.x * size + chunk.tiles[i] % size, chunk.y * size + chunk.tiles[i] / size,
                         new TileEdit((chunk.edits[i] & 1) == 1, chunk.edits[i] < 2 ? (byte)0 : (byte)map[chunk.edits[i] / 2 - 1]));
-            foreach (Item item in items) inventory.Add(item.id, item.count);
+            // เซฟรุ่นที่ 7 เก็บของพร้อมหมายเลขช่อง รุ่นเก่าไม่มีช่องจึงเรียงลงตามที่ไฟล์-list มา
+            bool slotted = items.All(entry => entry.slot > 0);
+            Require(!slotted || items.All(entry => entry.slot <= inventory.SlotCount), "an item sits in a slot that does not exist");
+            if (slotted)
+            {
+                foreach (Item entry in items.OrderBy(item => item.slot))
+                    Require(entry.count <= inventory.Rules.StackOf(entry.id) && inventory.FillSlot(entry.slot - 1, entry.id, entry.count), "two items claim the same slot");
+            }
+            else inventory.FillFrom(items.Select(entry => new KeyValuePair<string, int>(entry.id, entry.count)));
+
+            // เซฟก่อนมีแถบของไม่มี selected เลือกช่องแรกคือช่องที่ยิงของที่ได้ใหม่
+            inventory.Select(selected - 1);
         }
 
         static void Require(bool ok, string problem)

@@ -128,6 +128,27 @@ namespace HollowChoir.World
             return changed;
         }
 
+        /// <summary>
+        /// หาลำดับสิ่งก่อสร้างใน digging.json ของที่ถืออยู่ในมือสำหรับช่องนี้ หัวข้อ 10 ขั้น E
+        /// หินหนึ่งชนิดเป็นได้ทั้งกำแพงและทางเดิน จึงเลือกตามว่าช่องปลายทางเป็นพื้นหรือน้ำ
+        /// </summary>
+        /// <returns>-1 = สิ่งที่ถือวางบนช่องนี้ไม่ได้</returns>
+        public int BlockFor(string item, GroundTile ground)
+        {
+            if (string.IsNullOrEmpty(item)) return -1;
+
+            bool water = ground.Macro.Terrain == TerrainKind.Water;
+            bool floor = ground.Macro.Terrain == TerrainKind.Floor && !ground.Tile.IsObject;
+            for (int i = 0; i < Config.blocks.Length; i++)
+            {
+                DiggingConfig.Block type = Config.blocks[i];
+                if (type == null || !type.buildable || !string.Equals(type.item, item, StringComparison.Ordinal) || type.on == null) continue;
+                if (water && type.on.Contains(DiggingConfig.OnWater)) return i;
+                if (floor && type.on.Contains(DiggingConfig.OnFloor)) return i;
+            }
+            return -1;
+        }
+
         /// <summary>วางสิ่งก่อสร้างลงบนช่องที่ว่าง และหักของที่ใช้</summary>
         /// <param name="block">ลำดับใน Config.blocks</param>
         /// <param name="occupied">มีตัวละครยืนทับช่องนี้อยู่</param>

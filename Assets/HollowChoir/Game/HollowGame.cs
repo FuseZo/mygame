@@ -44,8 +44,21 @@ namespace HollowChoir.Game
         Vector2Int _input;
         bool _craftingOpen;
         bool _skillsOpen;
+
+        /// <summary>กระเป๋าทั้งใบที่เปิดด้วย Tab หัวข้อ 10 ขั้น E</summary>
+        bool _bagOpen;
+        /// <summary>ช่องที่ยกของขึ้นมาเพื่อวางลงช่องอื่น -1 = ไม่มี</summary>
+        int _grabbed = -1;
+        /// <summary>ข้อที่ชี้ไว้ในรายการความสามารถที่ยังไม่ได้เลือก</summary>
+        int _abilityCursor;
+        /// <summary>พื้นที่ UI ที่วาดในเฟรมก่อน ใช้กันคลิกบนแถบของไปถูกแผนที่</summary>
+        readonly List<Rect> _uiRects = new List<Rect>();
+
+        const int SlotPixels = 44;
+        const int SlotGap = 4;
         HollowChoir.Progression.Skills _progress;
         HollowChoir.Survival.SurvivalState _survival;
+        ItemRules _itemRules;
         int _downsSeen;
         string _bossGates = "";
         int _levelsSeen;
@@ -87,9 +100,11 @@ namespace HollowChoir.Game
             if (!UndergroundLoader.TryRead("farming.json", out FarmingConfig crops)) return false;
             if (!UndergroundLoader.TryCreateCrafting(_ground.Config, crops, out Crafting crafting)) return false;
             if (!SurfaceLoader.TryCreateFarm(worldSeed, crafting.Config, out _farm)) return false;
+            if (!UndergroundLoader.TryCreateItems(out _itemRules)) return false;
+            if (!UndergroundLoader.TryClassifyItems(_itemRules, _ground.Config, crafting.Config, crops, _survival.Config)) return false;
 
             var clock = new WorldClock(_farm.Config.dayMinutes);
-            var items = new Inventory();
+            var items = new Inventory(_itemRules);
             _saves = new WorldSaves(WorldSaves.DefaultDirectory);
             if (!TryRestore(clock, items, out WorldSave save)) return false;
 
@@ -170,6 +185,8 @@ namespace HollowChoir.Game
 
         void Update()
         {
+            // คลิกที่ UI กินไว้แล้วต้องไม่ไปขุดหรือวางของด้วย หัวข้อ 10 ขั้น E
+            _session.MouseOnUi = OverUi(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
             _session.Clock.Advance(Time.deltaTime);
             // หัวข้อ 9: เกมวัดว่าตรงที่ยืนมืดแค่ไหน ลึกเท่าไร และอยู่ในน้ำไหม ที่เหลือเป็นกติกาใน survival.json
             _survival.Advance(PlaySession.LocalPlayer, Time.deltaTime, _map.NeedsLamp, _map.LightOnPlayer, _map.Depth, _map.InWater, _map.PlayerChunk);
@@ -236,6 +253,21 @@ namespace HollowChoir.Game
             if (Input.GetKeyDown(KeyCode.F)) Eat();
             if (Input.GetKeyDown(KeyCode.G)) Refuel();
 
+            // หัวข้อ 10 ขั้น E: แถบล่างจอยึดปุ่มตัวเลข 1-9 และ 0 ไว้ที่เดียว ล้อเมาส์เลื่อนไปช่องถัดไป
+            if (Input.GetKeyDown(KeyCode.Tab))
+            {
+                _bagOpen = !_bagOpen;
+                _grabbed = -1;
+                PlayerLog.Received("bag input", new { open = _bagOpen, held = _session.Held }, _map.PlayerChunk);
+            }
+
+            for (int slot = 0; slot < _session.Items.HotbarSlots && slot < 10; slot++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + (slot % 10))) SelectSlot(slot);
+
+            float wheel = Input.GetAxis("Mouse ScrollWheel");
+            if (wheel > 0.05f) _session.Items.ScrollHotbar(1);
+            else if (wheel < -0.05f) _session.Items.ScrollHotbar(-1);
+
             if (Input.GetKeyDown(KeyCode.F9))
             {
                 PlayerLog.Received("test hit input", new { testHitDamage }, _map.PlayerChunk);
@@ -248,16 +280,23 @@ namespace HollowChoir.Game
                 PlayerLog.Received("skill list", new { open = _skillsOpen }, _map.PlayerChunk);
             }
 
-            // ตัวเลขใช้เลือกความสามารถที่ค้างอยู่ ถ้าไม่มีก็ใช้เลือกสิ่งก่อสร้างหรือเมล็ดเหมือนเดิม
-            var choices = _skillsOpen ? _session.Mine.PendingChoice(out _ , out _) : new HollowChoir.Progression.SkillConfig.Ability[0];
-            int count = _craftingOpen ? _session.Crafting.Config.recipes.Length : Math.Max(choices.Length, _map.ChoiceCount);
-            for (int i = 0; i < count && i < 9; i++)
-            {
-                if (!Input.GetKeyDown(KeyCode.Alpha1 + i)) continue;
-                if (_craftingOpen) Craft(i);
-                else if (choices.Length > 0 && i < choices.Length) ChooseAbility(choices[i]);
-                else _map.Choose(i);
-            }
+            // ความสามารถที่ค้างอยู่เลือกด้วยปุ่มลูกศรกับ Enter หรือคลิกที่ช่องก็ได้
+            if (!_skillsOpen) return;
+            var choices = _session.Mine.PendingChoice(out _, out _);
+            if (choices.Length == 0) return;
+
+            if (Input.GetKeyDown(KeyCode.LeftArrow)) _abilityCursor = (_abilityCursor + choices.Length - 1) % choices.Length;
+            if (Input.GetKeyDown(KeyCode.RightArrow)) _abilityCursor = (_abilityCursor + 1) % choices.Length;
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ChooseAbility(choices[Mathf.Clamp(_abilityCursor, 0, choices.Length - 1)]);
+        }
+
+        /// <summary>กดตัวเลขเลือกช่องในแถบล่างจอ หัวข้อ 10 ขั้น E</summary>
+        void SelectSlot(int slot)
+        {
+            if (!_session.Items.Select(slot)) return;
+            PlayerLog.Received("slot input", new { slot, item = _session.Held }, _map.PlayerChunk);
+            _session.Message = _session.Held == null ? "Empty hand" : "Holding " + _session.HeldLabel;
+            _grabbed = -1;
         }
 
         void Use()
@@ -383,17 +422,160 @@ namespace HollowChoir.Game
 
             // สายตีเหล็กเก่งขึ้นทุกครั้งที่ทำของสำเร็จ และมีโอกาสได้ของแถมหนึ่งชิ้น
             HollowChoir.Progression.Skills.XpResult xp = _session.Award("craft:" + item, _map.PlayerChunk);
-            int bonus = xp.Known && _session.RollsExtra(xp.Path) ? 1 : 0;
+            int bonus = xp.Known && _session.RollsExtra(xp.Path) && _session.Items.CanFit(item, 1) ? 1 : 0;
             if (bonus > 0) _session.Items.Add(item, bonus);
-            _session.Message = "Made " + item + (bonus > 0 ? " and one extra" : "");
+
+            // ของที่ทำใหม่อยู่ช่องไหน ต้องกดถูกช่องจึงถือได้ จึงบอกไว้ และถ้ายิงมือเปล่าอยู่ก็หยิบให้เลย
+            int slot = Enumerable.Range(0, _session.Items.SlotCount).First(i => string.Equals(_session.Items.ItemAt(i), item, StringComparison.Ordinal));
+            if (_session.Items.Held == null) _session.Items.Select(slot);
+            _session.Message = "Made " + item + (bonus > 0 ? " and one extra" : "") + " in slot " + ((slot + 1) % 10);
         }
 
         void OnGUI()
         {
+            _uiRects.Clear();
             DrawHealth();
             if (_craftingOpen) DrawRecipes();
             if (_skillsOpen) DrawSkills();
             if (showInfo) DrawInfo();
+            DrawHotbar();
+            if (_bagOpen) DrawBag();
+        }
+
+        /// <summary>เมาส์อยู่เหนือแถบของหรือแผงข้อมูลไหม หัวข้อ 10 ขั้น E</summary>
+        bool OverUi(Vector2 point)
+        {
+            for (int i = 0; i < _uiRects.Count; i++) if (_uiRects[i].Contains(point)) return true;
+            return false;
+        }
+
+        /// <summary> แถบล่างจอ 10 ช่อง ปุ่ม 1-9 และ 0 หรือล้อเมาส์ หัวข้อ 10 ขั้น E</summary>
+        void DrawHotbar()
+        {
+            Inventory items = _session.Items;
+            int shown = Math.Max(1, items.HotbarSlots);
+            float width = shown * (SlotPixels + SlotGap) - SlotGap;
+            var bar = new Rect((Screen.width - width) / 2f, Screen.height - SlotPixels - 10, width, SlotPixels);
+            _uiRects.Add(bar);
+
+            var hand = new Rect(bar.x - 138, bar.y - 2, 132, SlotPixels + 2);
+            _uiRects.Add(hand);
+            if (GUI.Button(hand, new GUIContent("Hand: " + _session.HeldLabel, "Tab opens the whole bag"))) ToggleBag();
+
+            for (int slot = 0; slot < shown; slot++)
+                DrawItem(items, slot, new Rect(bar.x + slot * (SlotPixels + SlotGap), bar.y, SlotPixels, SlotPixels));
+        }
+
+        void ToggleBag()
+        {
+            _bagOpen = !_bagOpen;
+            _grabbed = -1;
+            PlayerLog.Received("bag input", new { open = _bagOpen, held = _session.Held }, _map.PlayerChunk);
+        }
+
+        /// <summary>กระเป๋าทั้งใบ: คลิกช่องที่ถืออยู่แล้วอีกครั้งเพื่อยก แล้วคลิกช่องปลายทาง</summary>
+        void DrawBag()
+        {
+            Inventory items = _session.Items;
+            int columns = Math.Max(1, items.HotbarSlots);
+            int rows = (items.SlotCount + columns - 1) / columns;
+            float cell = SlotPixels + SlotGap;
+            var panel = new Rect((Screen.width - (columns * cell - SlotGap)) / 2f - 12, Screen.height - (rows * cell + 58) - 12, columns * cell - SlotGap + 24, rows * cell + 52);
+            _uiRects.Add(panel);
+            GUI.Box(panel, GUIContent.none);
+
+            string hint = _grabbed < 0
+                ? "Bag     " + items.FreeSlots + " empty slots     click a held item twice to move it     Tab closes"
+                : "Moving " + items.Rules.LabelOf(items.ItemAt(_grabbed)) + "     click the slot it should go to";
+            GUI.Label(new Rect(panel.x + 10, panel.y + 4, panel.width - 20, 18), hint);
+
+            for (int slot = 0; slot < items.SlotCount; slot++)
+            {
+                float x = panel.x + 12 + (slot % columns) * cell;
+                float y = panel.y + 26 + (slot / columns) * cell;
+                DrawItem(items, slot, new Rect(x, y, SlotPixels, SlotPixels));
+            }
+        }
+
+        /// <summary>ช่องเดียวของแถบของหรือกระเป๋า คลิกเพื่อยกมาถือ</summary>
+        void DrawItem(Inventory items, int slot, Rect box)
+        {
+            string id = items.ItemAt(slot);
+            Color old = GUI.color;
+            GUI.color = id == null ? new Color(0.15f, 0.15f, 0.19f) : TintOf(items.Rules.KindOf(id));
+            if (GUI.Button(box, GUIContent.none)) ClickSlot(items, slot, id);
+            GUI.color = old;
+
+            if (items.Selected == slot)
+            {
+                GUI.color = new Color(0.96f, 0.86f, 0.52f);
+                GUI.Box(new Rect(box.x - 2, box.y - 2, box.width + 4, box.height + 4), GUIContent.none);
+                GUI.color = old;
+            }
+            if (_grabbed == slot)
+            {
+                GUI.color = new Color(0.4f, 0.8f, 0.5f);
+                GUI.Box(new Rect(box.x + 1, box.y + 1, box.width - 2, box.height - 2), GUIContent.none);
+                GUI.color = old;
+            }
+            if (id == null) return;
+
+            if (items.IsHotbar(slot)) GUI.Label(new Rect(box.x + 3, box.y + 1, 26, 14), ((slot + 1) % 10) + "");
+            GUI.Label(new Rect(box.x + 2, box.y + 13, box.width - 4, 24), Short(items.Rules.LabelOf(id)));
+            GUI.Label(new Rect(box.x + 2, box.y + box.height - 14, box.width - 5, 13), items.CountAt(slot) + "");
+            GUI.Label(box, new GUIContent("", items.Rules.LabelOf(id) + " x" + items.CountAt(slot) + "   " + (items.Rules.VerbOf(id) ?? "carry only")));
+        }
+
+        /// <summary>คลิกครั้งแรกคือถือ คลิกซ้ำคือยกไปวางช่องอื่น</summary>
+        void ClickSlot(Inventory items, int slot, string id)
+        {
+            if (_grabbed >= 0 && _grabbed != slot)
+            {
+                if (!items.MoveOrSwap(_grabbed, slot))
+                {
+                    _session.Message = "That does not fit in " + (items.ItemAt(slot) == null ? "an empty slot" : items.Rules.LabelOf(items.ItemAt(slot)));
+                    return;
+                }
+                PlayerLog.Received("move item", new { from = _grabbed, to = slot, item = items.ItemAt(slot) }, _map.PlayerChunk);
+                _grabbed = -1;
+                items.Select(slot);
+                return;
+            }
+
+            bool wasHeld = items.Selected == slot && id != null;
+            items.Select(slot);
+            _grabbed = wasHeld ? slot : -1;
+            _session.Message = id == null ? "Empty slot"
+                : wasHeld ? "Click where to put the " + items.Rules.LabelOf(id)
+                : "Holding " + items.Rules.LabelOf(id);
+            PlayerLog.Received("slot click", new { slot, id, grabbed = _grabbed }, _map.PlayerChunk);
+        }
+
+        static Color TintOf(HollowChoir.World.ItemKind kind)
+        {
+            switch (kind)
+            {
+                case HollowChoir.World.ItemKind.Tool: return new Color(0.58f, 0.68f, 0.8f);
+                case HollowChoir.World.ItemKind.Placeable: return new Color(0.66f, 0.62f, 0.55f);
+                case HollowChoir.World.ItemKind.Seed: return new Color(0.46f, 0.68f, 0.42f);
+                case HollowChoir.World.ItemKind.Food: return new Color(0.82f, 0.64f, 0.36f);
+                case HollowChoir.World.ItemKind.Fuel: return new Color(0.86f, 0.5f, 0.3f);
+                default: return new Color(0.52f, 0.54f, 0.62f);
+            }
+        }
+
+        /// <summary>ชื่อของถูกตัดเป็น 2-3 บรรทัดให้ลงในช่อง 44 พิกเซล</summary>
+        static string Short(string label)
+        {
+            string[] parts = label.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length <= 1) return Cut(label);
+            if (parts.Length == 2) return Cut(parts[0]) + "\n" + Cut(parts[1]);
+            return Cut(parts[0]) + "\n" + parts[1] + "\n" + parts[2];
+        }
+
+        static string Cut(string word)
+        {
+            return word.Length <= 9 ? word : word.Substring(0, 9);
         }
 
         /// <summary>ความสูงของกล่องสถานะ ใช้เลื่อนกล่องข้อมูลลงไปข้างล่าง</summary>
@@ -476,32 +658,84 @@ namespace HollowChoir.Game
                 text.Append('\n');
             }
 
-            HollowChoir.Progression.SkillConfig.Ability[] choices = mine.PendingChoice(out string choicePath, out int choiceLevel);
-            if (choices.Length > 0)
-            {
-                text.Append('\n').Append("เลือกความสามารถของ ").Append(_session.PathName(choicePath)).Append(" เลเวล ").Append(choiceLevel).Append(":\n");
-                for (int i = 0; i < choices.Length; i++) text.Append((char)('1' + i)).Append(". ").Append(choices[i].name).Append(" — ").Append(choices[i].text).Append('\n');
-            }
-
             text.Append("\nBosses:").Append(_bossGates);
             string panel = text.ToString();
             DrawBox(panel, (Screen.width - 560) / 2, Screen.height - TextHeight(panel, 560) - 16, 560, TextHeight(panel, 560));
+            DrawAbilityChoices(mine);
         }
 
+        /// <summary>
+        /// ความสามารถที่ยังไม่ได้เลือกเป็นปุ่มแยกกล่อง เพราะปุ่มตัวเลข 1-9 ย้ายไปอยู่แถบของแล้ว หัวข้อ 10 ขั้น E
+        /// </summary>
+        void DrawAbilityChoices(HollowChoir.Progression.Skills.PlayerSkills mine)
+        {
+            HollowChoir.Progression.SkillConfig.Ability[] choices = mine.PendingChoice(out string choicePath, out int choiceLevel);
+            if (choices.Length == 0)
+            {
+                _abilityCursor = 0;
+                return;
+            }
+            if (_abilityCursor >= choices.Length) _abilityCursor = 0;
+
+            float width = 500;
+            float height = choices.Length * 30 + 46;
+            var panel = new Rect((Screen.width - width) / 2f, Screen.height - height - 70, width, height);
+            _uiRects.Add(panel);
+            GUI.Box(panel, GUIContent.none);
+            GUI.Label(new Rect(panel.x + 10, panel.y + 6, width - 20, 18),
+                "เลือกความสามารถของ " + _session.PathName(choicePath) + " เลเวล " + choiceLevel + "     คลิก หรือลูกศร + Enter");
+
+            for (int i = 0; i < choices.Length; i++)
+            {
+                var row = new Rect(panel.x + 10, panel.y + 28 + i * 30, width - 20, 26);
+                Color old = GUI.color;
+                GUI.color = i == _abilityCursor ? new Color(0.96f, 0.86f, 0.52f) : new Color(0.3f, 0.44f, 0.36f);
+                if (GUI.Button(row, choices[i].name + " — " + choices[i].text)) ChooseAbility(choices[i]);
+                GUI.color = old;
+            }
+        }
+
+        /// <summary>รายการคราฟต์คลิกได้ด้วยเมาส์ เพราะปุ่มตัวเลขเป็นของแถบแล้ว หัวข้อ 10</summary>
         void DrawRecipes()
         {
-            string Line(CraftingConfig.Recipe recipe, int i)
-            {
-                int have = _session.Items.Count(recipe.item);
-                return (i + 1) + " " + recipe.item + (have > 0 ? " (have " + have + ")" : "") + ":  "
-                    + string.Join("   ", recipe.needs.Select(need => need.item + " " + _session.Items.Count(need.item) + "/" + need.amount))
-                    + (string.IsNullOrEmpty(recipe.station) ? "" : "   near a " + recipe.station);
-            }
+            CraftingConfig.Recipe[] recipes = _session.Crafting.Config.recipes;
+            float width = 560;
+            float top = (Screen.width - width) / 2f;
+            float y = Screen.height - (recipes.Length * 24 + 74) - 66;
+            var panel = new Rect(top, y, width, recipes.Length * 24 + 62);
+            _uiRects.Add(panel);
+            GUI.Box(panel, GUIContent.none);
+            GUI.Label(new Rect(panel.x + 10, panel.y + 6, panel.width - 20, 18), "Workbench (C: close)     click a line to make it");
+            GUI.Label(new Rect(panel.x + 10, panel.y + 26, panel.width - 20, 18), _session.Message);
 
-            string text = "Press a number to make     C: close     " + _session.Message
-                + "\n" + string.Join("\n", _session.Crafting.Config.recipes.Select(Line));
-            float height = TextHeight(text, 520);
-            DrawBox(text, (Screen.width - 520) / 2, Screen.height - height - 16, 520, height);
+            for (int i = 0; i < recipes.Length; i++)
+            {
+                CraftingConfig.Recipe recipe = recipes[i];
+                bool can = CanCraft(recipe);
+                var row = new Rect(panel.x + 8, panel.y + 48 + i * 24, panel.width - 16, 22);
+                Color old = GUI.color;
+                GUI.color = can ? new Color(0.28f, 0.42f, 0.34f) : new Color(0.2f, 0.2f, 0.24f);
+                if (GUI.Button(row, GUIContent.none)) Craft(i);
+                GUI.color = old;
+                GUI.Label(row, Line(recipe));
+                GUI.Label(row, new GUIContent("", recipe.item));
+            }
+        }
+
+        string Line(CraftingConfig.Recipe recipe)
+        {
+            int have = _session.Items.Count(recipe.item);
+            return "   " + recipe.item + (have > 0 ? " (have " + have + ")" : "") + ":  "
+                + string.Join("   ", recipe.needs.Select(need => need.item + " " + _session.Items.Count(need.item) + "/" + need.amount))
+                + (string.IsNullOrEmpty(recipe.station) ? "" : "   near a " + recipe.station);
+        }
+
+        /// <summary>ของครบและกระเป๋าเหลือที่ว่างพอ</summary>
+        bool CanCraft(CraftingConfig.Recipe recipe)
+        {
+            if (!_session.Items.CanFit(recipe.item, recipe.amount)) return false;
+            return recipe.needs.All(need => _session.Items.Count(need.item) >= need.amount)
+                && (string.IsNullOrEmpty(recipe.station) || _map.IsNear(recipe.station));
         }
 
         void DrawInfo()
@@ -510,8 +744,8 @@ namespace HollowChoir.Game
             string items = string.Join("   ", _session.Items.Items.Select(item => item.Key + " " + item.Value));
             string use = _map.UseHere == UseKind.GoDown ? "E: go underground" : _map.UseHere == UseKind.GoUp ? "E: climb to the village" : _map.UseHere == UseKind.Sleep ? "E: sleep until morning" : "";
             string text = "Day " + clock.Day + "  " + clock.Hour.ToString("00") + ":" + clock.Minute.ToString("00") + "  " + _map.Name + "     " + use
-                + "\n" + _map.Help + "     C: craft"
-                + "\nItems: " + (items == "" ? "-" : items)
+                + "\n" + _map.Help + "     C: craft     Tab: bag"
+                + "\nHeld: " + _session.HeldLabel + "     Bag: " + (items == "" ? "-" : items)
                 + "\n" + _session.SkillSummary() + "     K: skills  F: eat  G: oil"
                 + "\n" + _map.Choices
                 + "\n" + _session.Message
@@ -527,7 +761,14 @@ namespace HollowChoir.Game
             return GUI.skin.label.CalcHeight(new GUIContent(text), width - 16) + 8;
         }
 
-        static void DrawBox(string text, float x, float y, float width, float height)
+        /// <summary>กล่องข้อความทั่วไป นับเป็นพื้นที่ UI ด้วย</summary>
+        void DrawBox(string text, float x, float y, float width, float height)
+        {
+            _uiRects.Add(new Rect(x, y, width, height));
+            DrawText(text, x, y, width, height);
+        }
+
+        static void DrawText(string text, float x, float y, float width, float height)
         {
             GUI.Box(new Rect(x, y, width, height), GUIContent.none);
             GUI.Label(new Rect(x + 8, y + 4, width - 16, height - 8), text);

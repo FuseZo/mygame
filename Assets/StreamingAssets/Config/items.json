@@ -1,0 +1,28 @@
+{
+  "hotbar": 10,
+  "rows": 3,
+  "defaultStack": 99,
+  "items": [
+    { "id": "stone", "label": "Stone", "stack": 99 },
+    { "id": "copper", "label": "Copper", "stack": 99 },
+    { "id": "iron", "label": "Iron", "stack": 99 },
+    { "id": "echo_crystal", "label": "Echo crystal", "stack": 99 },
+    { "id": "scrap", "label": "War scrap", "stack": 99 },
+    { "id": "mushroom", "label": "Mushroom", "stack": 30 },
+    { "id": "turnip", "label": "Turnip", "stack": 30 },
+    { "id": "pumpkin", "label": "Pumpkin", "stack": 30 },
+    { "id": "wheat", "label": "Wheat", "stack": 30 },
+    { "id": "turnip_seed", "label": "Turnip seeds", "stack": 99 },
+    { "id": "pumpkin_seed", "label": "Pumpkin seeds", "stack": 99 },
+    { "id": "wheat_seed", "label": "Wheat seeds", "stack": 99 },
+    { "id": "workbench", "label": "Workbench", "stack": 99 },
+    { "id": "lamp_oil", "label": "Lamp oil", "stack": 30 },
+    { "id": "mushroom_soup", "label": "Mushroom soup", "stack": 30 },
+    { "id": "roast_veg", "label": "Roast veg", "stack": 30 },
+    { "id": "copper_pickaxe", "label": "Copper pickaxe", "stack": 1 },
+    { "id": "iron_pickaxe", "label": "Iron pickaxe", "stack": 1 },
+    { "id": "echo_pickaxe", "label": "Echo pickaxe", "stack": 1 },
+    { "id": "hoe", "label": "Hoe", "stack": 1 },
+    { "id": "watering_can", "label": "Watering can", "stack": 1 }
+  ]
+}

@@ -59,6 +59,44 @@ namespace HollowChoir.Game
             }
         }
 
+        /// <summary>ทะเบียนของแต่ละชนิดจาก items.json หัวข้อ 10 ขั้น E</summary>
+        /// <returns>false = ไฟล์ใช้ไม่ได้ (log แล้ว)</returns>
+        public static bool TryCreateItems(out ItemRules rules)
+        {
+            rules = null;
+            if (!TryRead("items.json", out ItemConfig config)) return false;
+
+            try
+            {
+                rules = new ItemRules(config);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Cannot load items.json", new { items = JsonUtility.ToJson(config) }, ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// ดูว่าของที่ทุกไฟล์ config อ้างถึงมีอยู่ใน items.json จริง แล้วสรุปว่าของแต่ละชนิดถือแล้วทำอะไร
+        /// </summary>
+        /// <returns>false = ไฟล์ไม่ตรงกัน (log แล้ว)</returns>
+        public static bool TryClassifyItems(ItemRules rules, DiggingConfig digging, CraftingConfig crafting, FarmingConfig farming, HollowChoir.Survival.SurvivalConfig survival)
+        {
+            try
+            {
+                rules.Classified(digging, crafting, farming, survival);
+                Log.Info("Items are ready", new { slots = rules.TotalSlots, hotbar = rules.HotbarSlots });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("The item list does not match the world config", new { digging = digging != null, crafting = crafting != null }, ex);
+                return false;
+            }
+        }
+
         static bool TryCreateWorld(long worldSeed, out UndergroundWorld world, out string mapVersion)
         {
             world = null;
