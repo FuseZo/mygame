@@ -9,7 +9,7 @@ namespace HollowChoir.Game
     /// วาดของที่ตกอยู่บนพื้น (หัวข้อ 10 ขั้น F) เป็นก้อนเล็กกลางช่อง สีเดียวกับที่แถบของใช้
     /// สองแผนที่ใช้ระบบพิกัดต่างกัน จึงมีสองคำสั่งวาด แต่ใช้ขนาดและสีชุดเดียวกัน
     /// </summary>
-    static class GroundDropArt
+    public static class GroundDropArt
     {
         /// <summary>ครึ่งความกว้างของกองของเป็นจำนวนช่อง เกินครึ่งช่องจะดูเหมือนปิดทางเดิน</summary>
         public const float MaxHalfSize = 0.24f;

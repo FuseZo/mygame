@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -77,10 +78,20 @@ namespace UnityEditor.SceneManagement
             return objects.Where(pair => !father.TryGetValue(pair.Key, out long parent) || parent == 0).Select(pair => pair.Value).ToArray();
         }
 
-        /// <summary>ชนิดของสคริปต์ในเกม ถ้าคอมไพล์ไว้ในชุดทดสอบจะสร้าง component ให้ได้</summary>
+        /// <summary>
+        /// ชนิดของสคริปต์ในเกม ต้องไล่ทุก assembly ที่โหลดอยู่ เพราะโค้ดเกมแยกเป็น HollowChoir.Core กับ
+        /// HollowChoir.Game คนละ assembly กับ shim เหมือนที่ Unity ทำ (เดิมหาไม่เจอแล้วได้ Transform มาแทน)
+        /// </summary>
         static Type ScriptType(string script)
         {
-            return typeof(SceneFile).Assembly.GetType("HollowChoir.Game." + script) ?? typeof(SceneFile).Assembly.GetType("HollowChoir.Game." + script, false, false) ?? typeof(Transform);
+            string fullName = "HollowChoir.Game." + script;
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type found = assembly.GetType(fullName, false, false);
+                if (found != null && typeof(Component).IsAssignableFrom(found)) return found;
+            }
+
+            return typeof(Transform);
         }
 
         static Dictionary<string, string> ScriptNames(string assetsFolder)

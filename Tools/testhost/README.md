@@ -48,3 +48,30 @@
 คอมไพเลอร์รุ่นนี้รู้จัก C# 7.1 แต่โค้ดในเกมใช้ `readonly struct` (C# 7.2) และเทียบ `ValueTuple` ด้วย `==`
 ซึ่ง .NET Core ชุดนี้ไม่มีให้ build.sh จึงคัดลอกซอร์สไปที่ `/tmp` แล้วแก้สองจุดนั้น เฉพาะสำเนาที่ใช้ทดสอบ
 **ไม่ได้แตะไฟล์จริงใน Assets** — ใน Unity คอมไพล์ด้วย C# 9 ตามปกติ
+
+## ทำไม build.sh ต้องคอมไพล์แยก assembly (รอบที่ 11)
+
+เดิม build.sh รวม Core + Game + Tests เป็น assembly เดียว จึงมองไม่เห็นปัญหาที่ Unity เห็น
+เคสจริงคือ `GroundDropArt` (ชั้น `HollowChoir.Game`) เป็น `internal` แล้วเทสต์เรียกใช้ —
+ที่เครื่องนี้ผ่านหมด 323 ข้อ แต่ Unity แยก assembly ตามไฟล์ `*.asmdef` จึงฟ้อง
+
+    error CS0122: 'GroundDropArt' is inaccessible due to its protection level
+
+ตอนนี้ build.sh คอมไพล์ตามลำดับเดียวกับ Unity
+
+| ลำดับ | OUTPUT | แหล่งที่มา | อ้างถึง |
+|---|---|---|---|
+| 1 | `HollowChoir.Shim.dll` | `Tools/testhost/UnityEngine.cs`, `UnityEditor.cs`, `JsonUtility.cs`, `NUnit.cs` | .NET Core |
+| 2 | `HollowChoir.Core.dll` | `Assets/HollowChoir/Core` | shim |
+| 3 | `HollowChoir.Game.dll` | `Assets/HollowChoir/Game` | shim, Core |
+| 4 | `HollowChoir.Tests.EditMode.exe` | `Assets/HollowChoir/Tests/EditMode` + `Runner.cs` | shim, Core, Game |
+
+- **ชื่อไฟล์ผลลัพธ์ต้องตรงกับชื่อ asmdef** เพราะ `Assets/HollowChoir/Core/AssemblyInfo.cs` อนุญาต internal ไว้เฉพาะ
+  `InternalsVisibleTo("HollowChoir.Tests.EditMode")` ถ้าเปลี่ยนชื่อไฟล์ ไล่ `GameLog.Clock`, `Farm.Save`,
+  `SurfaceMap.FollowsRules` จะหายทั้งชุด
+- **shim ไม่ถูกแก้ข้อความ** เพราะมี `operator == (Vector4, Vector4)` ที่ Regex แก้ ValueTuple ทำพัง
+- namespace ว่างใน shim (`UnityEditor.Rendering`, `UnityEngine.SceneManagement`) ต้องมี type สาธารณะอย่างน้อยหนึ่งตัว
+  ไม่งั้น `using` ของเทสต์จะไม่เห็น namespace เมื่อมันอยู่คนละ assembly (CS0234)
+- `ScriptType()` ใน shim ไล่ทุก assembly ที่โหลดอยู่ เพราะชนิดของ `HollowGame` ไม่ได้อยู่ assembly เดียวกับ shim อีกแล้ว
+
+ถ้าจะเพิ่ม assembly ใหม่ (เช่นแยกระบบเอนทิตีออกจาก Game) ให้เพิ่มบรรทัดใน `groups` ของ build.sh แล้วคอมไพล์ต่อลำดับ
