@@ -23,13 +23,32 @@
 ## shim OpenSSL (ทำไมต้องมี)
 
 .NET Core 3.1 เรียก API ของ OpenSSL 1.1 ซึ่งถูกเปลี่ยนชื่อหรือถอดออกใน OpenSSL 3 บน Debian 12
-จึงต้องคอมไพล์ shim สั้น ๆ แล้วชี้ `LD_LIBRARY_PATH` ไปที่นั่น
+`.NET` จะ abort ตั้งแต่ยังไม่เริ่มคอมไพล์ ด้วยข้อความว่า
 
-    mkdir -p /tmp/fakessl && cd /tmp/fakessl
-    # shim.c: ส่งต่อ EVP_MD_size ฯลฯ ไปยังของจริงใน libcrypto.so.3 และใส่สัญลักษณ์ที่ถูกถอดออกเป็นตัวเปล่า
-    gcc -shared -fPIC -o libcrypto.so.1.1 shim.c -Wl,--no-as-needed /usr/lib/x86_64-linux-gnu/libcrypto.so.3 -Wl,-soname,libcrypto.so.1.1
-    gcc -shared -fPIC -o libssl.so.1.1  shim.c -Wl,--no-as-needed /usr/lib/x86_64-linux-gnu/libssl.so.3 /usr/lib/x86_64-linux-gnu/libcrypto.so.3 -Wl,-soname,libssl.so.1.1
-    LD_LIBRARY_PATH=/tmp/fakessl ./Tools/testhost/build.sh
+    No usable version of libssl was found
+    Cannot get required symbol ERR_put_error from libssl
+
+repo จึงเก็บ shim ไว้ที่ `Tools/testhost/openssl11-shim.c` และ **build.sh คอมไพล์เองอัตโนมัติ** ลง `/tmp/fakessl`
+ถ้าโฟลเดอร์นั้นหายไปกับ sandbox ที่ถูกสร้างใหม่ ไม่ต้องติดตั้งอะไรเพิ่ม (ไม่ต้องการ libssl-dev เพราะ shim ประกาศ prototype เอง)
+
+| shim ทำอะไร | ทำไมต้องทำ |
+|---|---|
+| รายงาน `OpenSSL_version_num()` เป็น 1.1.1t | .NET Core 3.1 ปฏิเสธเลขเวอร์ชันของ OpenSSL 3 |
+| พ่วง `libssl.so.3` / `libcrypto.so.3` เป็น dependency | symbol ส่วนใหญ่ชื่อเดิมอยู่จึงหาเจอเอง |
+| `ERR_put_error` -> `ERR_new` + `ERR_set_debug` + `ERR_set_error` | ฟังก์ชันเก่าถูกถอดออกใน 3.0 และ .NET ต้องหาเจอ |
+| `SSL_get_peer_certificate` -> `SSL_get1_peer_certificate` | เปลี่ยนชื่อใน 3.0 เช่นกัน |
+| wrapper ชื่อ `EVP_MD_size`, `EVP_CIPHER_key_length`, `HMAC_CTX_init` ฯลฯ | OpenSSL 3 เปลี่ยนเป็น `*_get_*` |
+
+**ข้อจำกัด:** shim ใช้ได้เพราะเทสต์ไม่ได้เข้ารหัสจริง ถ้าต้องใช้งาน TLS จริงต้องติดตั้ง OpenSSL 1.1 หรือย้ายไป .NET รุ่นใหม่กว่า
+
+## เครื่องมือที่ต้องมีในเครื่อง (และวิธี restore เมื่อ sandbox ถูกสร้างใหม่)
+
+    ./Tools/testhost/setup.sh        # pip install dotnetcore2 + ดึง Roslyn csc จาก npm มาไว้ที่ /tmp/rosl
+    ./Tools/testhost/build.sh        # แล้วรันเทสต์ (shim OpenSSL build.sh สร้างเอง)
+
+- `dotnet`มาจากแพ็กเกจ pip `dotnetcore2`, `csc.exe` มาจากแพ็กเกจ npm `dotnet-sdk-2.0.0-linux` (แตกเฉพาะ `package/sdk/2.0.0/Roslyn`)
+- ต้อง `cp -r` ทั้งโฟลเดอร์ Roslyn เพราะ `csc.exe` อ่าน dependencies จาก `runtimes/` ข้าง ๆ ตัวมันเอง
+- build.sh ตั้ง `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` ให้เอง เพราะเครื่องทดสอบไม่มี ICU (.NET จะ fail-fast ถ้าไม่ได้ตั้ง)
 
 ## อะไรที่จำลองไว้ ไม่ได้ทดสอบจริง
 
