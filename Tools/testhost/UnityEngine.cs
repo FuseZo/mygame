@@ -587,8 +587,16 @@ namespace UnityEditor
 
 namespace UnityEditor.Rendering
 {
+    // ว่างไว้ให้ using ในไฟล์เดิมไม่พัง แต่ต้องมี type สาธารณะอย่างน้อยหนึ่งตัว เพราะ assembly ของเทสต์อ่านข้าม assembly
+    public static class TestHostPlaceholder
+    {
+    }
 }
 
 namespace UnityEngine.SceneManagement
 {
+    // ว่างไว้ให้ using ในไฟล์เดิมไม่พัง แต่ต้องมี type สาธารณะอย่างน้อยหนึ่งตัว เพราะ assembly ของเทสต์อ่านข้าม assembly
+    public static class TestHostPlaceholder
+    {
+    }
 }
