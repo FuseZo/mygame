@@ -121,14 +121,15 @@ namespace HollowChoir.World
         }
 
         /// <summary>ทำงานของช่องนี้ให้เสร็จ ผู้เรียกจับเวลาเอง</summary>
+        /// <param name="held">id ของที่อยู่ในมือ หัวข้อ 10 ขั้น E null = ไม่สนใจว่าถืออะไร (ใช้ในเทสต์)</param>
         /// <returns>ข้อความบอกผู้เล่น</returns>
         /// <exception cref="InvalidOperationException">ไม่มีอะไรให้ทำ หรือไม่มีเครื่องมือ</exception>
-        public string Do(int x, int y, Inventory items)
+        public string Do(int x, int y, Inventory items, string held = null)
         {
             FarmJob job = JobAt(x, y);
-            Log.Received("farm job", new { x, y, job = job.Kind, job.Tool });
+            Log.Received("farm job", new { x, y, job = job.Kind, job.Tool, held });
             if (job.Kind == FarmJobKind.None) throw new InvalidOperationException("Nothing to do at (" + x + ", " + y + ")");
-            if (job.Tool != null && items.Count(job.Tool) == 0) throw new InvalidOperationException(job.Kind + " needs a " + job.Tool);
+            CheckTool(job, items, held);
 
             string message;
             Soil soil = SoilAt(x, y);
@@ -159,6 +160,27 @@ namespace HollowChoir.World
 
             Log.Info("Farm job done", new { x, y, job = job.Kind, message, day = Mornings + 1 });
             return message;
+        }
+
+        /// <summary>เมล็ดในมือปลูกพืชชนิดไหน ลำดับใน Config.crops, -1 = ไม่ใช่เมล็ด</summary>
+        public int CropFor(string seed)
+        {
+            if (string.IsNullOrEmpty(seed)) return -1;
+            for (int i = 0; i < Config.crops.Length; i++)
+                if (Config.crops[i] != null && Config.crops[i].seed == seed) return i;
+            return -1;
+        }
+
+        void CheckTool(FarmJob job, Inventory items, string held)
+        {
+            if (job.Tool == null) return;
+            // ไม่ตรวจมือ = ของต้องมีแค่ในกระเป๋า ใช้กับเทสต์และระบบอื่นที่ยังไม่รู้เรื่องแถบของ
+            if (held == null)
+            {
+                if (items.Count(job.Tool) == 0) throw new InvalidOperationException(job.Kind + " needs a " + job.Tool);
+                return;
+            }
+            if (!string.Equals(held, job.Tool, StringComparison.Ordinal)) throw new InvalidOperationException(job.Kind + " needs the " + job.Tool + " in your hand");
         }
 
         /// <param name="crop">ลำดับใน Config.crops เริ่มที่ 0</param>

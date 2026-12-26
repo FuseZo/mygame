@@ -552,7 +552,6 @@ namespace HollowChoir.Tests
             Assert.That(error, Does.Contain("dig.iron.amount must be 1 to 999"));
             Assert.That(error, Does.Contain("dig.echo_crystal.tier must not be negative"));
             Assert.That(error, Does.Contain("blocks.stone_wall.on must be floor, water or both"));
-            Assert.That(error, Does.Contain("blocks.stone_path.item: digging never gives 'gold'"));
         }
     }
 }

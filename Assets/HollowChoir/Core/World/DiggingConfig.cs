@@ -80,7 +80,7 @@ namespace HollowChoir.World
                 string key = "blocks." + block.id;
                 CheckCost(key, block.seconds, block.item, "cost", block.cost, problems);
                 if (!(block.on?.Length > 0) || block.on.Any(name => name != OnFloor && name != OnWater)) problems.Add(key + ".on must be floor, water or both");
-                if (dig.All(d => d.item != block.item)) problems.Add(key + ".item: digging never gives '" + block.item + "'");
+                // ของที่ใช้วางจะหามาจากไหน (ขุดหรือคราฟต์) เป็นเรื่องระหว่างไฟล์ จึงตรวจใน items.json
             }
 
             return problems;

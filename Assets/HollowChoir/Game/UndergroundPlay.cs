@@ -38,19 +38,29 @@ namespace HollowChoir.Game
         bool _snapCamera;
         Vector2Int? _digging;
         float _digSeconds;
-        int _block;
 
         public override string Name => "Underground";
 
-        public override string Help => "WASD: walk     Hold left click: dig     Right click: build";
+        public override string Help => "WASD: walk     Hold left click: dig with what you hold     Right click: place     1-9 or wheel: hand     Tab: bag";
 
-        public override string Choices => "Tool: " + Session.Crafting.BestTool(Session.Items).id
-            + "\nBuild: " + string.Join("  ", _buildable.Select((index, i) => (index == _block ? "> " : "   ") + (i + 1) + " " + _ground.Config.blocks[index].id + " (" + _ground.Config.blocks[index].cost + " " + _ground.Config.blocks[index].item + ")"));
+        /// <summary>สิ่งที่ถืออยู่กำหนดว่าคลิกซ้ายและคลิกขวาทำอะไร หัวข้อ 10 ขั้น E</summary>
+        public override string Choices
+        {
+            get
+            {
+                CraftingConfig.Tool tool = Session.Crafting.ToolInHand(Session.Items);
+                if (tool != null) return "Hand: " + tool.id + "  tier " + tool.tier + "  speed " + tool.speed + "x";
 
-        /// <summary>ลำดับใน digging.json ของของที่ผู้เล่นวางได้เอง หินถล่มจากโพรงจึงไม่อยู่ในรายการ</summary>
-        readonly int[] _buildable;
+                string held = Session.Held;
+                string blocks = string.Join(" or ", _ground.Config.blocks
+                    .Where(block => block.buildable && block.item == held)
+                    .Select(block => block.id + " (" + block.cost + " " + block.item + ")"));
+                if (blocks != "") return "Hand: " + Session.HeldLabel + "\nPlace: " + blocks;
 
-        public override int ChoiceCount => _buildable.Length;
+                string best = Session.Crafting.BestTool(Session.Items).id;
+                return "Hand: " + Session.HeldLabel + (Session.Items.Count(best) > 0 && held != best ? "\nHold " + best + " (1-9) to dig faster" : "");
+            }
+        }
 
         public override string Details => "Way up: " + Mathf.FloorToInt(TileMovement.DistanceToTile(Player.X, Player.Y, 0, 0)) + " tiles away, at (0, 0)"
             + "\nPlayer " + Describe(Mathf.FloorToInt(Player.X), Mathf.FloorToInt(Player.Y)) + "  chunk " + PlayerChunk
@@ -128,8 +138,6 @@ namespace HollowChoir.Game
             : base(session, "Underground", parent)
         {
             _ground = ground;
-            _buildable = Enumerable.Range(0, ground.Config.blocks.Length).Where(i => ground.Config.blocks[i].buildable).ToArray();
-            _block = _buildable.Length > 0 ? _buildable[0] : 0;
             _view = new UndergroundView(ground, loadRadius, blocks, Root);
             _outlineNear = PlaceholderMeshes.TargetOutline(true).ToMesh("Target in reach");
             _outlineFar = PlaceholderMeshes.TargetOutline(false).ToMesh("Target too far");
@@ -244,6 +252,13 @@ namespace HollowChoir.Game
         /// <summary>กดเมาส์ซ้ายค้าง เลื่อนไปช่องอื่นแล้วเริ่มนับใหม่</summary>
         void Dig()
         {
+            if (Session.MouseOnUi)
+            {
+                _digging = null;
+                _progress.gameObject.SetActive(false);
+                return;
+            }
+
             DiggingConfig.Dig rule = null;
             GroundTile ground = default;
             Vector2Int tile = Target.GetValueOrDefault();
@@ -255,7 +270,9 @@ namespace HollowChoir.Game
                 Session.Message = "Step off it first";
             }
 
-            CraftingConfig.Tool tool = Session.Crafting.BestTool(Session.Items);
+            // ต้องถือเครื่องมือถึงจะขุดด้วย speed ของมันได้ หัวข้อ 10 ขั้น E
+            CraftingConfig.Tool tool = Session.Crafting.ToolOrHands(Session.Items);
+            bool holdingTool = Session.Crafting.ToolInHand(Session.Items) != null;
             bool strongEnough = rule != null && tool.tier >= rule.tier;
             _progress.gameObject.SetActive(strongEnough);
             if (rule == null)
@@ -273,7 +290,17 @@ namespace HollowChoir.Game
 
             if (!strongEnough)
             {
-                Session.Message = "Digging " + rule.id + " needs a " + Session.Crafting.WeakestToolFor(rule.tier).id;
+                string needs = Session.Crafting.WeakestToolFor(rule.tier).id;
+                Session.Message = holdingTool || Session.Held == null ? "Digging " + rule.id + " needs a " + needs
+                    : "You hold " + Session.HeldLabel + ", a " + needs + " digs " + rule.id;
+                return;
+            }
+
+            // ขุดต่อทั้งที่ของใหม่ล้นกระเป๋า คือของหายเงียบ ๆ จึงไม่ให้ได้ขุด
+            if (!Session.Items.CanFit(rule.item, rule.amount))
+            {
+                _digging = null;
+                Session.Message = "Your bag is full, leave room for " + rule.item;
                 return;
             }
 
@@ -285,9 +312,8 @@ namespace HollowChoir.Game
             if (done < 1) return;
 
             List<(int x, int y)> changed = _ground.Dig(tile.x, tile.y, ground, tool.tier, Session.Items);
-            int amount = rule.amount;
             HollowChoir.Progression.Skills.XpResult xp = Session.Award("dig:" + rule.id, PlayerChunk);
-            if (xp.Known && Session.RollsExtra(xp.Path)) amount += ExtraItem(rule.item);
+            int amount = rule.amount + (xp.Known && Session.RollsExtra(xp.Path) ? ExtraItem(rule.item) : 0);
             Session.Message = "+" + amount + " " + rule.item;
 
             _view.Refresh(CollapseIfNeeded(tile, changed));
@@ -338,17 +364,12 @@ namespace HollowChoir.Game
         }
 
 
-        /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น</summary>
+        /// <summary>ความสามารถที่เลือกทำให้ได้ของเพิ่มหนึ่งชิ้น กระเป๋าเต็มคือไม่ได้เพิ่ม</summary>
         int ExtraItem(string item)
         {
+            if (!Session.Items.CanFit(item, 1)) return 0;
             Session.Items.Add(item, 1);
             return 1;
-        }
-
-        public override void Choose(int choice)
-        {
-            _block = _buildable[choice];
-            PlayerLog.Received("choose block", new { _ground.Config.blocks[choice].id }, PlayerChunk);
         }
 
         public override bool IsNear(string block)
@@ -360,20 +381,28 @@ namespace HollowChoir.Game
             return false;
         }
 
-        /// <summary>คลิกขวาวางสิ่งก่อสร้างที่เลือกไว้</summary>
+        /// <summary>คลิกขวาวางของที่ถืออยู่ในมือ หัวข้อ 10 ขั้น E</summary>
         void Build()
         {
+            if (Session.MouseOnUi) return;
             if (!Input.GetMouseButtonDown(1) || !(Target is Vector2Int tile) || !_view.TryGetTile(tile.x, tile.y, out GroundTile ground)) return;
 
-            string block = _ground.Config.blocks[_block].id;
-            PlayerLog.Received("build input", new { tile.x, tile.y, block, inReach = TargetInReach }, PlayerChunk);
+            int choice = _ground.BlockFor(Session.Held, ground);
+            string block = choice < 0 ? Session.HeldLabel : _ground.Config.blocks[choice].id;
+            PlayerLog.Received("build input", new { tile.x, tile.y, block, held = Session.Held, choice, inReach = TargetInReach }, PlayerChunk);
             if (!TargetInReach)
             {
                 Session.Message = "Too far away";
                 return;
             }
 
-            if (_ground.TryBuild(tile.x, tile.y, ground, _block, Player.IsStandingOn(tile), Session.Items, out string problem))
+            if (choice < 0)
+            {
+                Session.Message = "Cannot place " + block + " here, pick stone or a workbench (1-9)";
+                return;
+            }
+
+            if (_ground.TryBuild(tile.x, tile.y, ground, choice, Player.IsStandingOn(tile), Session.Items, out string problem))
             {
                 _view.Refresh(new[] { (tile.x, tile.y) });
                 Session.Award("build:" + block, PlayerChunk);

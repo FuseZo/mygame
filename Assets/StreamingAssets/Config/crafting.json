@@ -63,6 +63,16 @@
       ]
     },
     {
+      "item": "workbench",
+      "amount": 1,
+      "needs": [
+        {
+          "item": "stone",
+          "amount": 10
+        }
+      ]
+    },
+    {
       "item": "hoe",
       "amount": 1,
       "unique": true,
