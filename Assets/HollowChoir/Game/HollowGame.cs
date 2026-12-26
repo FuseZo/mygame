@@ -138,6 +138,10 @@ namespace HollowChoir.Game
         {
             foreach (KeyValuePair<string, int> grant in _itemRules.StartingItems())
                 Log.Info("Starting kit", new { item = grant.Key, wanted = grant.Value, left = items.Add(grant.Key, grant.Value) });
+
+            // เกมนี้ต้องถือเครื่องมือจึงจะขุดได้ โลกใหม่จึงเริ่มโดยถือสิ่วไว้เลย ไม่ใช่่มือเปล่า
+            bool held = items.SelectFirstTool(_itemRules.IsTool);
+            Log.Info("Starting hand", new { slot = items.Selected, item = items.Held, held }, null);
         }
 
         static bool TryLoad<T>(string name, out T asset) where T : UnityEngine.Object

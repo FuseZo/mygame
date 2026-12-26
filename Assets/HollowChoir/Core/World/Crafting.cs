@@ -45,29 +45,37 @@ namespace HollowChoir.World
         }
 
         /// <summary>
-        /// ถือของในช่องที่เลือกแล้วขุด rule นี้ได้ไหม หัวข้อ 10 ขั้น E
-        /// digging.json ให้ tier 0 ขุดด้วยมือเปล่าได้ ส่วน tier ตั้งแต่ 1 ขึ้นไปต้องมีเครื่องมือที่ถือจริง
-        /// เกมไม่เลือกสิ่วที่ดีที่สุดจากกระเป๋าให้อีกแล้ว เพราะทำให้เข้าใจว่ามือเปล่าขุดหินแข็งได้
+        /// ถือของในช่องที่เลือกแล้วขุด rule นี้ได้ไหม หัวข้อ 10 (playtest รอบสอง)
+        /// มือเปล่าขุดอะไรไม่ได้เลย เหมือน Minecraft กับ Terraria ที่ต้องมีสิ่วในมือก่อน
+        /// tier ใน digging.json ยังใช้ตัดสินว่าสิ่วอันไหนแข็งพอ
         /// </summary>
         /// <returns>null = ขุดได้, ไม่งั้นคือเหตุผลที่บอกผู้เล่น</returns>
         public string DigProblem(DiggingConfig.Dig rule, Inventory items)
         {
             if (rule == null) return null;
-            if (rule.tier <= 0) return null;
+
+            CraftingConfig.Tool held = ToolInHand(items);
+            if (held == null) return items != null && HasAnyTool(items)
+                ? "hold a pickaxe to dig " + rule.id + " (1-9 or Tab), hands dig nothing"
+                : "you have no pickaxe, craft one (C) near a workbench";
+            if (held.tier >= rule.tier) return null;
 
             CraftingConfig.Tool needs = Config.tools.Where(tool => tool.tier >= rule.tier).OrderBy(tool => tool.tier).FirstOrDefault();
-            string word = needs == null ? "a stronger tool" : "a " + needs.id;
-            CraftingConfig.Tool held = ToolInHand(items);
-            if (held == null) return rule.id + " needs " + word + " in your hand, 1-9 picks one up";
-            return held.tier >= rule.tier ? null : rule.id + " needs " + word + ", the " + held.id + " in your hand is too soft";
+            return rule.id + " needs " + (needs == null ? "a stronger tool" : "a " + needs.id) + ", the " + held.id + " in your hand is too soft";
         }
 
-        /// <summary>ถือของที่ไม่ใช่เครื่องมืออยู่ แต่ในกระเป๋ามีเครื่องมือที่ดีกว่า ใช้เตือนว่ามือเปล่านี่ช้า</summary>
+        /// <summary>มีเครื่องมืออยู่ในกระเป๋าไหม แม้จะไม่ได้ถือ</summary>
+        public bool HasAnyTool(Inventory items)
+        {
+            return items != null && items.Items.Any(stack => stack.Value > 0 && IsTool(stack.Key));
+        }
+
+        /// <summary>ในกระเป๋าถือมีสิ่ว แต่ไม่ได้ถืออยู่ = ขุดไม่ได้ ต้องเตือนให้กด 1-9</summary>
         public string SlowHandsHint(Inventory items)
         {
             if (ToolInHand(items) != null) return null;
             CraftingConfig.Tool best = BestTool(items);
-            return best == BareHands ? null : "Digging by hand is slow, hold the " + best.id + " (1-9)";
+            return best == BareHands ? null : "Hands dig nothing here, hold the " + best.id + " (1-9)";
         }
 
         /// <summary>id นี้คือเครื่องมือที่ขุดหรือทำไร่ได้ไหม</summary>

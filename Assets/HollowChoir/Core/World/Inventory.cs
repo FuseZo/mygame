@@ -103,6 +103,23 @@ namespace HollowChoir.World
 
         /// <summary>เลือกช่องด้วยปุ่มตัวเลขหรือล้อเมาส์ เลยขอบคือไม่เปลี่ยน</summary>
         /// <returns>false = ช่องนั้นไม่มีอยู่จริง</returns>
+        /// <summary>
+        /// เลือกช่องแรกที่วางเครื่องมืออยู่ ใช้ตอนสร้างโลกใหม่ เพราะเกมนี้ต้องถือจึงจะขุดได้
+        /// เรียงจากแถบของลงกระเป๋า จึงได้ของใกล้มือก่อน
+        /// </summary>
+        /// <returns>false = ในกระเป๋าไม่มีเครื่องมือเลย</returns>
+        public bool SelectFirstTool(Func<string, bool> isTool)
+        {
+            if (isTool == null) throw new ArgumentNullException(nameof(isTool));
+            for (int slot = 0; slot < SlotCount; slot++)
+            {
+                string id = ItemAt(slot);
+                if (id != null && isTool(id) && Select(slot)) return true;
+            }
+
+            return false;
+        }
+
         public bool Select(int slot)
         {
             if (slot < 0 || slot >= _item.Length) return false;

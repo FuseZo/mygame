@@ -57,8 +57,10 @@ namespace HollowChoir.Game
                     .Select(block => block.id + " (" + block.cost + " " + block.item + ")"));
                 if (blocks != "") return "Hand: " + Session.HeldLabel + "\nPlace: " + blocks;
 
-                string best = Session.Crafting.BestTool(Session.Items).id;
-                return "Hand: " + Session.HeldLabel + (Session.Items.Count(best) > 0 && held != best ? "\nHold " + best + " (1-9) to dig faster" : "");
+                // มือเปล่าขุดอะไรไม่ได้ จึงต้องบอกว่าถืออะไรอยู่ถึงจะขุดได้ หัวข้อ 10 (playtest รอบสอง)
+                if (!Session.Crafting.HasAnyTool(Session.Items)) return "Hand: " + Session.HeldLabel + "\nNo pickaxe in the bag, craft one (C) near a workbench";
+                CraftingConfig.Tool best = Session.Crafting.BestTool(Session.Items);
+                return "Hand: " + Session.HeldLabel + (held == best.id ? "" : "\nHold " + best.id + " (1-9), hands dig nothing");
             }
         }
 
@@ -270,7 +272,7 @@ namespace HollowChoir.Game
                 Session.Message = "Step off it first";
             }
 
-            // ต้องถือเครื่องมือจริงจึงขุดได้ เกมไม่เลือกอันที่ดีที่สุดให้อีกแล้ว หัวข้อ 10 ขั้น E
+            // มือเปล่าขุดอะไรไม่ได้เลย ต้องถือเครื่องมือในมือ หัวข้อ 10 (playtest รอบสอง)
             CraftingConfig.Tool tool = Session.Crafting.ToolOrHands(Session.Items);
             string cannotDig = rule == null ? null : Session.Crafting.DigProblem(rule, Session.Items);
             bool strongEnough = rule != null && cannotDig == null;
@@ -293,7 +295,7 @@ namespace HollowChoir.Game
                 Session.Message = cannotDig;
                 return;
             }
-            // มือเปล่าขุด tier 0 ได้จริงตาม digging.json จึงต้องบอก ว่าทำไมมันช้า
+            // ถือของที่ไม่ใช่เครื่องมืออยู่ แต่ในกระเป๋ามีสิ่ว = ขุดไม่ได้ บอกให้กด 1-9
             if (Input.GetMouseButtonDown(0))
             {
                 string slow = Session.Crafting.SlowHandsHint(Session.Items);

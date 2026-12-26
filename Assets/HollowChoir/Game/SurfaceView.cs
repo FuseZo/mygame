@@ -72,9 +72,10 @@ namespace HollowChoir.Game
         {
             Vector3 top = ToScene(x, y), right = ToScene(x + 1, y), near = ToScene(x + 1, y + 1), left = ToScene(x, y + 1);
             Vector3 high = new Vector3(0, height, 0);
+            // จุดเรียงตามเข็มนาฬิกาเมื่อมองจากหน้าจอ เหมือน MeshData.Sprite ไม่งั้น Unity จะ cull ด้านนั้นทิ้ง
             mesh.Quad(top, left, near, right, color); // ฝาบน
-            mesh.Quad(top, top + high, left + high, left, Shade(color, 0.72f)); // ด้านซ้าย
-            mesh.Quad(near, near + high, top + high, top, Shade(color, 0.52f)); // ด้านขวา
+            mesh.Quad(top, left, left + high, top + high, Shade(color, 0.72f)); // ด้านซ้าย (หันไปทาง -x)
+            mesh.Quad(top, top + high, right + high, right, Shade(color, 0.52f)); // ด้านขวา (หันไปทาง +x)
         }
 
         static Color32 Shade(Color32 color, float light)

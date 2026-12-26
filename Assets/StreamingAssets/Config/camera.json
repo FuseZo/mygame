@@ -2,7 +2,7 @@
     "yaw": 45.0,
     "pitch": 30.0,
     "followSeconds": 0.15,
-    "underground": { "red": 0.38, "green": 0.40, "blue": 0.50 },
-    "lantern": { "radius": 7.0, "red": 1.0, "green": 0.88, "blue": 0.66 },
+    "underground": { "red": 0.32, "green": 0.34, "blue": 0.44 },
+    "lantern": { "radius": 5.5, "red": 1.0, "green": 0.88, "blue": 0.66 },
     "lanternAtNight": true
 }

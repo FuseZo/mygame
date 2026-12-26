@@ -42,7 +42,7 @@
   },
   "lamp": {
     "max": 100,
-    "burnPerMinute": 12,
+    "burnPerMinute": 15,
     "oilItem": "lamp_oil",
     "oilFuel": 45,
     "lowFraction": 0.25,
@@ -53,7 +53,7 @@
     "graceSeconds": 25,
     "damagePerSecond": 1.2,
     "blackout": 0.07,
-    "deepFactor": 0.25
+    "deepFactor": 0.45
   },
   "dread": {
     "max": 100,
