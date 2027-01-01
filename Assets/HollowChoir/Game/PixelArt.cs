@@ -98,6 +98,14 @@ namespace HollowChoir.Game
             { "water_nes", new Look(117) }, { "water_esw", new Look(118) }, { "water_nsw", new Look(119) }, { "water_new", new Look(120) }
         };
 
+        // ขั้น C1 หัวข้อ 13.1: วัตถุที่ตั้งบนพื้นใต้ดินเป็นภาพยืน ไม่ใช่ก้อนสี เลขช่องตามตารางที่เจ้าของยืนยันใน docs/proposals/object-tiles.md
+        // ช่อง 82-84 คือไทล์ 64, 62, 68 ของแพ็กที่ recolor เป็น ramp แร่ใน Tools/atlas/build_atlas.py ส่วน 65 ใช้สีเดิมของแพ็ก
+        // วัตถุหลายช่อง (tank_wreck, sunken_bell, giant_mushroom, rift_eye, hanging_house) ยังไม่มีภาพ จึงยังคงเป็นกล่องสีจนกว่าจะปั้นเสร็จ
+        static readonly Dictionary<string, int> UndergroundObjects = new Dictionary<string, int>
+        {
+            { "boulder", 65 }, { "copper", 82 }, { "iron", 83 }, { "echo_crystal", 84 }
+        };
+
         // ช่องของต้นที่กำลังโต ช่องถัดไปคือต้นที่สุกแล้ว ตาม id ของ crops ใน farming.json
         static readonly Dictionary<string, int> Crops = new Dictionary<string, int> { { "turnip", 122 }, { "wheat", 124 }, { "pumpkin", 126 } };
 
@@ -131,6 +139,24 @@ namespace HollowChoir.Game
         {
             return Tiles[tile.Id].Tall;
         }
+
+        /// <summary>
+        /// ภาพยืนของวัตถุใต้ดินหนึ่งช่อง null = ยังไม่มีภาพ ให้คงใช้กล่องสีไว้
+        /// จุดอ้างอิงคือกลางฐานของก้อน ภาพจึงตั้งอยู่บนช่องของตัวเอง
+        /// </summary>
+        public static PixelSprite? UndergroundObject(string id)
+        {
+            return id != null && UndergroundObjects.TryGetValue(id, out int cell) ? AtCell(cell, StandingAnchor) : (PixelSprite?)null;
+        }
+
+        /// <summary>เลือกภาพยืนไว้แล้วหรือยัง เทสต์ใช้ตรวจว่าตารางกับไฟล์ไทล์ไม่ขาดจากกัน</summary>
+        public static bool HasUndergroundObject(string id)
+        {
+            return id != null && UndergroundObjects.ContainsKey(id);
+        }
+
+        /// <summary>จุดอ้างอิงคือกลางฐานของก้อน</summary>
+        const int StandingAnchor = 24;
 
         /// <summary>จุดอ้างอิงคือมุมที่ใกล้จอที่สุดของช่อง</summary>
         public static PixelSprite Crop(FarmingConfig.Crop crop, int growth)

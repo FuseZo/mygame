@@ -41,6 +41,8 @@ ORANGE = [(222, 158, 65), (207, 87, 60), (165, 48, 48)]
 PURPLE = [(198, 81, 151), (162, 62, 140), (122, 54, 123)]
 STRAW = [(232, 193, 112), (222, 158, 65), (190, 119, 43)]
 VOID = [(21, 29, 40), (16, 20, 31), (16, 20, 31)]
+# ขั้น C1: ramp ของแร่ที่เจ้าของยืนยันแล้วใน docs/proposals/object-tiles.md (สว่าง → มืด)
+ORE_RAMPS = {82: (64, (255, 168, 86), (126, 58, 20)), 83: (62, (238, 242, 248), (104, 112, 126)), 84: (68, (132, 255, 242), (28, 104, 112))}
 LEAVES = [(25, 51, 45), (37, 86, 46), (70, 130, 50), (117, 167, 67), (168, 202, 88)]
 PINE = [(23, 32, 56), (25, 51, 45), (37, 86, 46), (70, 130, 50), (117, 167, 67)]
 OUTLINE = (23, 32, 56)
@@ -325,6 +327,20 @@ def cut_below_ground(image, base_x, base_y, tiles):
     return image
 
 
+def recolour(image, bright, dark, steps=5):
+    """เปลี่ยนไทล์ของแพ็กทั้งอันเป็น ramp ใหม่ คงรูปไว้ตามความสว่างเดิม (alpha ไม่แตะ)"""
+    ramp = [tuple(int(round(bright[i] + (dark[i] - bright[i]) * k / (steps - 1))) for i in range(3)) for k in range(steps)]
+    solid = image[..., 3] > 0
+    value = (image[..., :3].astype(np.int32) * np.array((299, 587, 114), np.int32)) // 1000
+    value = value.sum(axis=-1)
+    brightest, darkest = int(value[solid].max()), int(value[solid].min())
+    step = np.clip((value - darkest) * (steps - 1) // max(brightest - darkest, 1), 0, steps - 1).astype(np.int32)
+    out = np.zeros_like(image)
+    for k in range(steps):
+        out[solid & (step == k)] = (*ramp[steps - 1 - k], 255)
+    return out
+
+
 def foam_tiles(tiles):
     """ลำดับทิศ: เหนือ (ซ้ายบนของจอ) ตะวันออก (ขวาบน) ใต้ (ขวาล่าง) ตะวันตก (ซ้ายล่าง)"""
     plain, foam = tiles[104], (164, 221, 219, 255)
@@ -341,6 +357,9 @@ def main():
     with zipfile.ZipFile(PACK) as pack:
         tiles = [np.array(Image.open(io.BytesIO(pack.read("isometric tileset/separated images/tile_%03d.png" % i))).convert("RGBA")) for i in range(PACK_TILES)]
     tiles += foam_tiles(tiles)
+    # ช่อง 82-84 เคยว่าง (ไทล์ของแพ็กหมายเลขนั้นจางเกินกว่าจะใช้ได้) จึงเก็บแร่ที่ recolor แล้วของขั้น C1
+    for cell, (source, bright, dark) in sorted(ORE_RAMPS.items()):
+        tiles[cell] = recolour(tiles[source], bright, dark)
 
     atlas = np.zeros((SIZE, SIZE, 4), np.uint8)
 

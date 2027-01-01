@@ -1,0 +1,9 @@
+{
+    "wallHeight": 1.0,
+    "objectHeight": 0.6,
+    "detailLift": 0.01,
+    "lineHalfWidth": 0.09,
+    "outlineWidth": 0.08,
+    "progressRadius": 0.42,
+    "shading": { "left": 0.72, "right": 0.52, "floor": 0.42, "checker": 0.94, "wallShadow": 0.35 }
+}

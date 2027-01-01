@@ -9,7 +9,8 @@
 
 ผลลัพธ์
   docs/smash-not-dig.png   ผนังทุบไม่ได้ vs วัตถุบนพื้นและวัตถุติดผนังที่ทุบได้ (หัวข้อ 13.1)
-  docs/smash-objects.png   สิ่งที่ทุบได้ตอนนี้ พร้อมสีจริงจากตารางสีของ PlaceholderMeshes
+  docs/smash-objects.png   สิ่งที่ทุบได้ตอนนี้ วาดด้วยภาพยืนจริงจาก atlas (ขั้น C1) พร้อม tier จาก digging.json
+  ตัวเลขความสูงอ่านจาก view.json ช่องภาพอ่านจากตารางใน PixelArt.cs
 """
 
 import json
@@ -50,7 +51,7 @@ def colors_from(source, dictionary):
 
 
 def palette_from(source, array_name):
-    """อ่านสีลำดับเดิมของ new Color32[...] ในbiome ใต้ดินใช้สีตามลำดับใน underground.json"""
+    """อ่านสีลำดับเดิมของ new Color32[...] ใน biome — ใต้ดินใช้สีตามลำดับใน underground.json"""
     block = csharp_source(source).split(array_name, 1)[1].split("};", 1)[0]
     return [(int(r), int(g), int(b)) for r, g, b in re.findall(r"new Color32\((\d+),\s*(\d+),\s*(\d+)", block)]
 
@@ -62,6 +63,36 @@ def numbers_from(source, names):
         match = re.search(name + r"\s*=\s*([0-9.]+)f?", text)
         found[name] = float(match.group(1)) if match else 1.0
     return found
+
+
+def view_numbers():
+    """ขั้น C1: ตัวเลขการวาดย้ายไปอยู่ใน view.json แล้ว ให้อ่านจากไฟล์เดียวกับที่เกมอ่าน"""
+    view = read(os.path.join(CONFIG, "view.json"))
+    return {"RockHeight": view["wallHeight"], "ObjectHeight": view["objectHeight"]}
+
+
+def object_cells():
+    """อ่านตารางภาพยืนของวัตถุใต้ดินจาก PixelArt.cs ภาพใน docs จึงไม่ห่างจากโค้ดจริง"""
+    block = csharp_source("PixelArt.cs").split("UndergroundObjects = new Dictionary<string, int>", 1)[1].split("};", 1)[0]
+    return dict((name, int(cell)) for name, cell in re.findall(r'\{\s*"([^"]+)",\s*(\d+)\s*\}', block))
+
+
+def atlas():
+    path = os.path.join(ROOT, "Assets", "HollowChoir", "Game", "Resources", "HollowChoirAtlas.png")
+    return Image.open(path).convert("RGBA") if os.path.exists(path) else None
+
+
+def standing_sprite(image, sheet, cell, origin, gx, gy, scale=None):
+    """วางภาพยืนของวัตถุตรงกลางช่อง เหมือน PlaceholderMeshes.Standing (จุดอ้างอิงอยู่กลางฐานของก้อน)"""
+    if sheet is None or cell is None:
+        return False
+    x, y = cell % 16 * 32, cell // 16 * 32
+    if scale is None:
+        scale = TILE / 16.0                 # หนึ่งช่องกว้าง TILE*2 พิกเซลบนจอ ไทล์ใน atlas กว้าง 32 พิกเซล
+    piece = sheet.crop((x, y, x + 32, y + 32)).resize((int(32 * scale), int(32 * scale)), Image.NEAREST)
+    cx, cy = to_px(origin, gx + 0.5, gy + 0.5)
+    image.paste(piece, (int(cx - piece.width / 2), int(cy - 24 * scale)), piece)
+    return True
 
 
 def shade(color, light):
@@ -141,7 +172,7 @@ def wrap(text, limit):
     return lines
 
 
-def figure_smash_not_dig(objects, heights, biome, rules):
+def figure_smash_not_dig(objects, heights, biome, rules, art=None, sheet=None):
     width, height, panel, gap = 1380, 520, 440, 14
     image = Image.new("RGB", (width, height), (24, 22, 30))
     draw = ImageDraw.Draw(image)
@@ -196,7 +227,9 @@ def figure_smash_not_dig(objects, heights, biome, rules):
                 iso_floor(draw, origin, gx, gy, shade(biome, LIGHT_FLOOR))
             nodes = [((0, 2), "copper", 0), ((1, 1), "boulder", 0), ((2, 0), "iron", 1)]
             for (gx, gy), name, tier in sorted(nodes, key=lambda n: -(n[0][0] + n[0][1])):
-                iso_box(draw, origin, gx, gy, 1, 1, heights["ObjectHeight"], objects[name])
+                # ขั้น C1: วัตถุที่ทุบได้เป็นภาพที่ยืนบนพื้น ไม่ใช่กล่องที่ยกขึ้น
+                if not standing_sprite(image, sheet, art.get(name), origin, gx, gy):
+                    iso_box(draw, origin, gx, gy, 1, 1, heights["ObjectHeight"], objects[name])
                 label(gx, gy, "%s t%d" % (name, tier), objects[name], heights["ObjectHeight"])
 
         if index == 2:
@@ -215,7 +248,7 @@ def figure_smash_not_dig(objects, heights, biome, rules):
     return "docs/smash-not-dig.png"
 
 
-def figure_smash_objects(digging, tiles, world, objects):
+def figure_smash_objects(digging, tiles, world, objects, art=None, sheet=None):
     rules = OrderedDict((rule["id"], rule) for rule in digging["dig"])
     tile_of = OrderedDict((tile["id"], tile) for tile in tiles["tiles"])
     zone_of_biome = OrderedDict()
@@ -236,27 +269,28 @@ def figure_smash_objects(digging, tiles, world, objects):
             where = ore_zones[rule_id]
         rows.append((rule_id, rule, foot, where))
 
-    row_h, width = 54, 1120
+    row_h, width, piece = 80, 1120, TILE / 30.0   # ภาพในรายการนี้เล็กลงกว่าบนจอจริง จะได้ไม่ล้นบรรทัด
     height = PAD * 2 + 46 + row_h * (len(rows) + 1)
     image = Image.new("RGB", (width, height), (24, 22, 30))
     draw = ImageDraw.Draw(image)
     big, small = font(23, True), font(19)
 
-    draw.text((PAD, PAD), "breakable objects  (colour = PlaceholderMeshes.Objects, tiers = digging.json)", font=big, fill=(236, 232, 244))
+    draw.text((PAD, PAD), "breakable objects  (art = atlas cells named in PixelArt.cs, tiers = digging.json)", font=big, fill=(236, 232, 244))
     y = PAD + 46
 
-    iso_box(draw, (PAD + 34, y + 30), 0, 0, 1, 1, 1.0, (110, 104, 118))
+    iso_box(draw, (PAD + 34, y + 30), 0, 0, 1, 1, view_numbers()["RockHeight"], (110, 104, 118))
     draw.text((PAD + 92, y + 8), "rock  (wall - wallsBreakable is false, cannot be clicked)", font=small, fill=(150, 144, 164))
     cross(draw, (PAD + 60, y + 22), 15, (244, 84, 96))
     y += row_h
 
     for rule_id, rule, foot, where in rows:
         color = objects.get(rule_id, (214, 178, 72))
-        iso_box(draw, (PAD + 30, y + 34), 0, 0, 1, 1, 0.6, color)
+        if not standing_sprite(image, sheet, (art or {}).get(rule_id), (PAD + 40, y + 22), 0, 0, piece):
+            iso_box(draw, (PAD + 40, y + 50), 0, 0, 1, 1, 0.6, color)  # ยังไม่มีภาพ จึงวาดกล่องสีแทน
         label = "%s %s  t%d  %ss  ->  %s x%d  [%s]  %s" % (
             rule_id, foot, rule.get("tier", 0), rule["seconds"], rule["item"], rule["amount"],
             rule.get("loot") or "fixed amount", where)
-        draw.text((PAD + 88, y + 12), label, font=small, fill=(224, 220, 234))
+        draw.text((PAD + 88, y + 30), label, font=small, fill=(224, 220, 234))
         y += row_h
 
     image.save(os.path.join(DOCS, "smash-objects.png"))
@@ -268,16 +302,18 @@ def main():
     tiles = read(os.path.join(CONFIG, "underground_tiles.json"))
     world = read(os.path.join(CONFIG, "underground.json"))
     objects = colors_from("PlaceholderMeshes.cs", "Objects = new Dictionary<string, Color32>")
-    heights = numbers_from("PlaceholderLook.cs", ["RockHeight", "ObjectHeight"])
+    heights = view_numbers()
+    art = object_cells()
+    sheet = atlas()
     biomes = palette_from("PlaceholderLook.cs", "Biomes =")
-    biome = biomes[1] if len(biomes) > 1 else (122, 156, 88)  # ตัวอย่างใช้สีbiomeลำดับสอง (รากไม้)
+    biome = biomes[1] if len(biomes) > 1 else (122, 156, 88)  # ตัวอย่างใช้สี biome ลำดับสอง (รากไม้)
 
     rules = {"wall_message": "the walls here are solid rock, break things that stand on the floor"}
     live = re.search(r'WallsIntact = "([^"]+)"', csharp_source(os.path.join("Core", "World", "DiggingConfig.cs")))
     if live:
         rules["wall_message"] = live.group(1)
-    print(figure_smash_not_dig(objects, heights, biome, rules))
-    print(figure_smash_objects(digging, tiles, world, objects))
+    print(figure_smash_not_dig(objects, heights, biome, rules, art, sheet))
+    print(figure_smash_objects(digging, tiles, world, objects, art, sheet))
 
 
 if __name__ == "__main__":

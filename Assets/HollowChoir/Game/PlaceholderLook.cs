@@ -7,8 +7,9 @@ namespace HollowChoir.Game
     /// <summary>หน้าตาชั่วคราวของแผนที่ใต้ดินก่อนมีงานภาพจริง ใช้ทั้งในเกมและหน้าต่าง preview</summary>
     public static class PlaceholderLook
     {
-        public const float RockHeight = 1f;
-        public const float ObjectHeight = 0.6f;
+        /// <summary>ขั้น C1: ความสูงมาจาก view.json แล้ว (ค่า default ของ ViewConfig เท่ากับค่าที่เคยเป็น const)</summary>
+        public static float RockHeight => ViewSettings.Config.wallHeight;
+        public static float ObjectHeight => ViewSettings.Config.objectHeight;
 
         // เรียงตามลำดับใน underground.json ถ้าเพิ่มเกินจำนวนสีจะวนกลับมาใช้สีแรก
         static readonly Color32[] Biomes =
@@ -52,6 +53,15 @@ namespace HollowChoir.Game
         public static bool IsProp(TileVariant tile)
         {
             return tile.Edges.All(IsPlainEdge) && !PlainTiles.Contains(tile.Id);
+        }
+
+        /// <summary>
+        /// ความสูงที่วาดจริงของช่อง ขั้น C1: วัตถุที่มีภาพยืนแล้วพื้นใต้วัตถุยังราบอยู่ จึงไม่ยกกล่องขึ้น
+        /// ใช้วางกรอบเป้าหมายกับแถบความคืบหน้า ส่วนการเล็งด้วย ray ยังใช้ HeightOf
+        /// </summary>
+        public static float DrawnHeightOf(GroundTile ground)
+        {
+            return ground.Tile != null && PlaceholderMeshes.StandsAsSprite(ground) ? 0f : HeightOf(ground);
         }
 
         public static float HeightOf(GroundTile ground)
