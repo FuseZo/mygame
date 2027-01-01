@@ -1,7 +1,0 @@
-{
-    "name": "HollowChoir.EditorTools",
-    "rootNamespace": "HollowChoir.EditorTools",
-    "references": ["HollowChoir.Core", "HollowChoir.Game"],
-    "includePlatforms": ["Editor"],
-    "autoReferenced": false
-}
