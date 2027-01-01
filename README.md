@@ -31,6 +31,7 @@
 Window > General > Test Runner > EditMode > Run All (343 ข้อ)
 
 รันนอก Unity ได้ด้วย `./Tools/testhost/build.sh` (ดู `Tools/testhost/README.md`) แต่ shader และการ import ภาพยังต้องเช็คใน Unity จริง
+ขั้นตอนทดสอบทั้ง 3 ชั้น (อัตโนมัติ + checklist ในเกม + regression) และวิธีรายงานผลอยู่ใน [docs/test-plan-v0.1.md](docs/test-plan-v0.1.md)
 
 ภาพประกอบใน `Game.md` ที่เกี่ยวกับกติกาหัวข้อ 13 ไม่ได้เป็น screenshot (sandbox รัน Unity ไม่ได้) แต่สร้างจากข้อมูลจริงของ game
 ด้วย `python3 Tools/docs/make_figures.py` (ต้องติดตั้ง Pillow) ซึ่งอ่าน config + ตารางสีชุดเดียวกับที่เกมใช้
