@@ -93,7 +93,13 @@ namespace HollowChoir.World
             if (_water.Sample(x, y) > biome.WaterThreshold)
                 return new MacroTile(TerrainKind.Water, zone, biomeIndex, MacroTile.None);
             if (_rock.Sample(x, y) > biome.RockThreshold)
-                return new MacroTile(TerrainKind.Rock, zone, biomeIndex, OreAt(zone, x, y));
+            {
+                byte ore = OreAt(zone, x, y);
+                // หัวข้อ 13.1: แร่ไม่ได้ฝังในผนังที่ขุดไม่ได้ แต่เป็นวัตถุที่ตั้งอยู่บนพื้น
+                // ช่องที่มีแร่จึงถูกเปิดเป็นพื้น แล้วให้ WFC วางก้อนแร่ลงไปแทนหิน
+                if (ore != MacroTile.None) return new MacroTile(TerrainKind.Floor, zone, biomeIndex, ore);
+                return new MacroTile(TerrainKind.Rock, zone, biomeIndex, MacroTile.None);
+            }
             return new MacroTile(TerrainKind.Floor, zone, biomeIndex, MacroTile.None);
         }
 

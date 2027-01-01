@@ -73,6 +73,22 @@ namespace HollowChoir.World
             return Resolve(x, y, macro, PlainTile(macro));
         }
 
+        /// <summary>
+        /// ช่องนี้ทุบได้ไหม หัวข้อ 13.1: ผนังทุบไม่ได้ เหลือแต่วัตถุที่ตั้งบนพื้นกับของที่ผู้เล่นวางไว้
+        /// ปิดสวิตช์ได้ ใน digging.json จึงทดสอบและเปิดกลับมาให้บทถัดไปได้โดยไม่ต้องแก้โค้ด
+        /// </summary>
+        public bool Breakable(GroundTile ground)
+        {
+            return Config.wallsBreakable || ground.Block != null || ground.Tile != null && ground.Tile.IsObject;
+        }
+
+        /// <summary>เหตุผลที่ช่องนี้ทุบไม่ได้ คืน null = ทุบได้ ใช้แสดงให้ผู้เล่นเห็นตรง ๆ</summary>
+        public string BreakProblem(GroundTile ground)
+        {
+            if (Breakable(ground)) return null;
+            return ground.Macro.Terrain == TerrainKind.Bedrock ? "the edge of the world cannot be broken" : DiggingConfig.WallsIntact;
+        }
+
         /// <summary>เวลาขุด เครื่องมือที่ต้องใช้ และของที่จะได้ null = ไม่มีอะไรให้ขุด</summary>
         public DiggingConfig.Dig RuleFor(int x, int y, GroundTile ground)
         {
@@ -111,6 +127,9 @@ namespace HollowChoir.World
             Log.Received("dig", new { x, y, target = rule?.id, toolTier }, chunk);
             if (rule == null) throw new InvalidOperationException("There is nothing to dig at (" + x + ", " + y + ")");
             if (toolTier < rule.tier) throw new InvalidOperationException(rule.id + " needs a tool of tier " + rule.tier + ", not " + toolTier);
+            // หัวข้อ 13.1: ผู้เรียกต้องถาม BreakProblem ก่อน แต่กันไว้ไม่ให้มีการทุบผนังหลุดมาจากทางอื่น
+            string blocked = BreakProblem(ground);
+            if (blocked != null) throw new InvalidOperationException(blocked);
 
             var changed = new List<(int x, int y)>();
             if (ground.Block != null)

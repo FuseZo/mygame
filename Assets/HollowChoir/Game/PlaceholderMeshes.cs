@@ -44,10 +44,33 @@ namespace HollowChoir.Game
             }
         }
 
+        // วัตถุที่ตั้งอยู่บนพื้น หัวข้อ 13.1: สิ่งที่ทุบได้ต้องมองออกจากระยะว่าคืออะไร
+        // ถ้าไอดีไหนตกตาราง จะได้สีวัตถุทั่วไป (ไม่ใช่สีชมพู) แต่เทสต์จะฟ้องว่ายังไม่ได้เลือกสี
+        static readonly Dictionary<string, Color32> Objects = new Dictionary<string, Color32>
+        {
+            { "boulder", new Color32(118, 112, 104, 255) },
+            { "copper", new Color32(176, 102, 58, 255) },
+            { "iron", new Color32(168, 172, 184, 255) },
+            { "echo_crystal", new Color32(110, 200, 220, 255) },
+            { "supply_crate", new Color32(186, 132, 74, 255) },
+            { "tank_wreck", new Color32(104, 110, 96, 255) },
+            { "sunken_bell", new Color32(206, 168, 66, 255) },
+            { "choir_statue", new Color32(196, 192, 206, 255) },
+            { "giant_mushroom", new Color32(150, 90, 120, 255) },
+            { "hanging_house", new Color32(140, 96, 64, 255) },
+            { "rift_eye", new Color32(255, 70, 90, 255) }
+        };
+
         /// <summary>มีรูปให้ block นี้หรือยัง เทสต์ใช้ตรวจว่า digging.json กับตารางสีไม่ขาดจากกัน</summary>
         public static bool HasLook(string blockId)
         {
             return blockId != null && Blocks.ContainsKey(blockId);
+        }
+
+        /// <summary>เลือกสีของวัตถุที่ตั้งบนพื้นไว้หรือยัง เทสต์ใช้ตรวจไฟล์ไทล์ที่ shipped มาจริง</summary>
+        public static bool HasObjectLook(string tileId)
+        {
+            return tileId != null && Objects.ContainsKey(tileId);
         }
 
         /// <summary>สีของสิ่งก่อสร้าง ที่ไม่มีในตารางจะได้สีไม่รู้จักเสมอ</summary>
@@ -133,6 +156,10 @@ namespace HollowChoir.Game
             if (ground.Block != null) return Blocks.TryGetValue(ground.Block.id, out Color32 block) ? block : UnknownBlock;
             if (macro.Terrain == TerrainKind.Bedrock) return Bedrock;
             if (macro.Terrain == TerrainKind.Water) return tile.Id == "water_deep" ? DeepWater : ShallowWater;
+
+            // หัวข้อ 13.1: วัตถุที่ตั้งบนพื้นมีสีของมันเอง แร่แต่ละขั้นต้องแยกออกจากกันได้ที่หน้าจอ
+            Color32 standing;
+            if (tile != null && tile.IsObject && Objects.TryGetValue(tile.Id, out standing)) return standing;
 
             Color32 biome = PlaceholderLook.BiomeColor(macro.Biome);
             if (macro.Terrain == TerrainKind.Rock) return PlaceholderLook.IsLargeObject(tile) ? Color32.Lerp(biome, Object, 0.4f) : biome;

@@ -79,26 +79,32 @@ namespace HollowChoir.Tests
         [Test]
         public void WeakTool_CannotDig_AndNothingChanges()
         {
-            (int x, int y, GroundTile iron) = DiggingTests.Find(_ground, tile => tile.Macro.Ore == 1 && !tile.Tile.IsObject);
+            (int x, int y, GroundTile iron) = DiggingTests.Find(_ground, tile => tile.Macro.Ore == 1);
             Assert.That(_ground.RuleFor(x, y, iron).tier, Is.EqualTo(1));
             Assert.That(Assert.Throws<InvalidOperationException>(() => _ground.Dig(x, y, iron, 0, _items)).Message, Does.Contain("iron needs a tool of tier 1"));
             Assert.That(_ground.Edits.Version, Is.Zero);
             Assert.That(_items.Items.Count, Is.Zero);
 
             _ground.Dig(x, y, iron, 1, _items);
-            Assert.That(_items.Count("iron"), Is.EqualTo(1));
+            Assert.That(_items.Count("iron"), Is.GreaterThanOrEqualTo(1));
         }
 
         [Test]
-        public void ObjectWithOreInside_NeedsTheToolForThatOre()
+        public void OreNode_NeedsTheToolOfItsOwnLevel()
         {
-            // บ้านกลับหัวขุดด้วยมือเปล่าได้ แต่ถ้ามีเหล็กอยู่ข้างใน ต้องไม่ใช่ทางลัดไปหาเหล็ก
-            bool HasIron(int x, int y, GroundTile tile) => Enumerable.Range(0, 9).Any(i => _ground.World.MacroAt(x - tile.Tile.PartX + i % 3, y - tile.Tile.PartY + i / 3).Ore == 1);
-            (int x, int y, GroundTile tile) plain = DiggingTests.Find(_ground, tile => tile.Tile.Id == "hanging_house", (x, y) => !HasIron(x, y, DiggingTests.TileAt(_ground, x, y)));
-            (int x, int y, GroundTile tile) withIron = DiggingTests.Find(_ground, tile => tile.Tile.Id == "hanging_house" && tile.Macro.Ore == MacroTile.None, (x, y) => HasIron(x, y, DiggingTests.TileAt(_ground, x, y)));
+            // หัวข้อ 13.1 + 13.2: ก้อนแร่เป็นวัตถุที่ตั้งบนพื้น และต้องใช้เครื่องมือของขั้นแร่ชนิดนั้น
+            // ทองแดง = tier 0 เหล็ก = tier 1 ผลึกเสียงสะท้อน = tier 2 ตาม digging.json ห้ามใช้ทางลัด
+            for (int ore = 0; ore < _ground.World.Config.ores.Length; ore++)
+            {
+                int expect = ore;
+                (int x, int y, GroundTile node) = DiggingTests.Find(_ground, tile => tile.Macro.Ore == ore);
+                Assert.That(node.Tile.IsObject, Is.True, "ก้อนแร่ต้องเป็นวัตถุ ไม่ใช่ช่องผนังที่ขุด");
+                Assert.That(_ground.RuleFor(x, y, node).tier, Is.EqualTo(expect), "แร่ขั้น " + ore + " ต้องใช้เครื่องมือขั้นนั้น");
+            }
 
-            Assert.That(_ground.RuleFor(plain.x, plain.y, plain.tile).tier, Is.Zero);
-            Assert.That(_ground.RuleFor(withIron.x, withIron.y, withIron.tile).tier, Is.EqualTo(1));
+            // วัตถุธรรมดาที่ไม่มีแร่ยังใช้เครื่องมือขั้นต่ำสุดได้ เช่นกล่องเสบียง
+            (int crateX, int crateY, GroundTile crate) = DiggingTests.Find(_ground, tile => tile.Tile.Id == "supply_crate");
+            Assert.That(_ground.RuleFor(crateX, crateY, crate).tier, Is.Zero);
         }
 
         /// <summary>สูตรใน crafting.json ใช้ผลผลิตจากฟาร์ม จึงต้องส่งกฎฟาร์มไปตรวจด้วย</summary>

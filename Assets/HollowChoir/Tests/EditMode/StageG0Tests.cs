@@ -156,6 +156,8 @@ namespace HollowChoir.Tests
         {
             DiggingConfig config = SurfaceTests.Read<DiggingConfig>("digging.json");
             config.freePlacement = freePlacement;
+            // เทสต์นี้พูดเรื่องการวางบล็อกเท่านั้น การทุบผนังเปิดไว้ตามโหมดเดิม (หัวข้อ 13.1 มีเทสต์ของมันเอง)
+            config.wallsBreakable = true;
             return config;
         }
 

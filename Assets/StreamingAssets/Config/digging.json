@@ -1,5 +1,6 @@
 {
     "freePlacement": true,
+    "wallsBreakable": false,
     "reach": 2.0,
     "dig": [
         {
@@ -77,6 +78,13 @@
             "seconds": 5.0,
             "item": "echo_crystal",
             "amount": 3
+        },
+        {
+            "id": "boulder",
+            "seconds": 0.8,
+            "item": "stone",
+            "amount": 2,
+            "loot": "boulder"
         }
     ],
     "blocks": [

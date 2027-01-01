@@ -56,6 +56,10 @@
         { "id": "vein_tee", "on": ["floor", "rock"], "biomes": ["living_rift"], "edges": ["vein", "vein", "open", "vein"], "weight": 2, "rotate": true },
         { "id": "vein_end", "on": ["floor", "rock"], "biomes": ["living_rift"], "edges": ["vein", "open", "open", "open"], "weight": 3, "rotate": true },
         { "id": "rift_eye", "on": ["rock"], "biomes": ["living_rift"], "weight": 1, "width": 2, "height": 2 },
-        { "id": "flesh_pool", "on": ["floor"], "biomes": ["living_rift"], "weight": 5 }
+        { "id": "flesh_pool", "on": ["floor"], "biomes": ["living_rift"], "weight": 5 },
+        { "id": "copper", "on": ["ore_copper"], "weight": 1, "solid": true, "fallback": true },
+        { "id": "iron", "on": ["ore_iron"], "weight": 1, "solid": true, "fallback": true },
+        { "id": "echo_crystal", "on": ["ore_echo_crystal"], "weight": 1, "solid": true, "fallback": true },
+        { "id": "boulder", "on": ["floor"], "weight": 4, "solid": true }
     ]
 }

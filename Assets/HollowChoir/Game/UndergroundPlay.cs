@@ -273,7 +273,15 @@ namespace HollowChoir.Game
             GroundTile ground = default;
             Vector2Int tile = Target.GetValueOrDefault();
             if (Input.GetMouseButton(0) && TargetInReach && _view.TryGetTile(tile.x, tile.y, out ground))
+            {
                 rule = _ground.RuleFor(tile.x, tile.y, ground);
+                // หัวข้อ 13.1: ผนังไม่ใช่สิ่งที่ทุบได้ บอกตรง ๆ ว่าทำไม ไม่ใช่เงียบ ๆ แล้วผู้เล่นนึกว่าเกมค้าง
+                if (rule != null && _ground.BreakProblem(ground) != null)
+                {
+                    rule = null;
+                    Session.Message = _ground.BreakProblem(ground);
+                }
+            }
             if (rule != null && ground.Macro.Terrain == TerrainKind.Water && Player.IsStandingOn(tile))
             {
                 rule = null; // ถ้าขุดทางใต้เท้าออก จะยืนอยู่ในน้ำแล้วเดินไปทางไหนไม่ได้

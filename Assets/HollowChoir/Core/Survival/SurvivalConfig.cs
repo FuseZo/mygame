@@ -123,6 +123,11 @@ namespace HollowChoir.Survival
         [Serializable]
         public sealed class CaveInRules
         {
+            /// <summary>
+            /// false = ไม่มีโพรงถล่ม หัวข้อ 13.1 ให้เหตุผลไว้ว่าผนังทุบไม่ได้ จึงไม่มีโพรงที่ผู้เล่นเจาะเอง
+            /// ค่า default ยังเป็น true เพื่อให้เทสต์และโลกที่ขุดได้แบบเดิมยังใช้ได้ (หัวข้อ 12 บอกอย่าลบ ให้ปรับผ่าน config)
+            /// </summary>
+            public bool enabled = true;
             /// <summary>รอบข้างโล่งกี่ช่องจึงถือว่าไม่มีอะไรค้ำ (มากสุด 4)</summary>
             public int unsupportedNeeded = 3;
             /// <summary>โอกาสที่รอยขุดครั้งแรกจะกลายเป็นรอยร้าว เตือนก่อนถล่มจริง</summary>

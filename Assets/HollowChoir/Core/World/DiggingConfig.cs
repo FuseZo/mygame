@@ -11,6 +11,9 @@ namespace HollowChoir.World
         /// <summary>ข้อความที่ทั้งสองแผนที่คืนตรงกัน เมื่อปิดการวางบล็อกอิสระในไฟล์ (หัวข้อ 12.3)</summary>
         public const string FreePlacementOff = "free placement is off in digging.json, build from a blueprint instead";
 
+        /// <summary>ข้อความที่ทุกแผนที่คืนตรงกัน เมื่อช่องนั้นเป็นผนังที่ยังไม่ได้เปิด (หัวข้อ 13.1)</summary>
+        public const string WallsIntact = "the walls here are solid rock, break things that stand on the floor";
+
         /// <summary>id ของหินธรรมดาที่ไม่มีแร่</summary>
         public const string Rock = "rock";
         public const string OnFloor = "floor";
@@ -58,6 +61,12 @@ namespace HollowChoir.World
         /// </summary>
         public bool freePlacement = true;
 
+        /// <summary>
+        /// true = ขุดหินที่เป็นผนังได้แบบเดิม (หัวข้อ 8)
+        /// false = หัวข้อ 13.1 ผนังทุบไม่ได้ ทำลายได้เฉพาะวัตถุที่ตั้งอยู่บนพื้นกับของที่ผู้เล่นวางไว้
+        /// </summary>
+        public bool wallsBreakable = true;
+
         public float reach;
         public Dig[] dig = new Dig[0];
         public Block[] blocks = new Block[0];
@@ -82,6 +91,14 @@ namespace HollowChoir.World
             {
                 CheckCost("dig." + entry.id, entry.seconds, entry.item, "amount", entry.amount, problems);
                 if (entry.tier < 0) problems.Add("dig." + entry.id + ".tier must not be negative");
+            }
+
+            // หัวข้อ 13.1: เมื่อผนังทุบไม่ได้ ต้องมีอย่างอื่นให้ทุบ ไม่งั้นโลกจะไม่มีทรัพยากรเลย
+            if (!wallsBreakable)
+            {
+                var objects = new HashSet<string>();
+                for (int i = 0; i < world.Tiles.Count; i++) if (world.Tiles[i].IsObject) objects.Add(world.Tiles[i].Id);
+                if (!dig.Any(entry => objects.Contains(entry.id))) problems.Add("wallsBreakable is off, so dig needs at least one object tile entry");
             }
 
             if (blocks.Length > MaxBlocks) problems.Add("blocks must have at most " + MaxBlocks + " entries");

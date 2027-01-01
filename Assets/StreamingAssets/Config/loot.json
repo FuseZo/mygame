@@ -66,6 +66,16 @@
                 { "item": "stone", "count": 2, "countMax": 4, "weight": 84 },
                 { "item": "echo_crystal", "count": 1, "weight": 16 }
             ]
+        },
+        {
+            "id": "boulder",
+            "rolls": 1,
+            "entries": [
+                { "item": "stone", "count": 1, "weight": 34 },
+                { "item": "stone", "count": 2, "weight": 44 },
+                { "item": "stone", "count": 4, "weight": 14 },
+                { "item": "copper", "count": 1, "weight": 8 }
+            ]
         }
     ]
 }
