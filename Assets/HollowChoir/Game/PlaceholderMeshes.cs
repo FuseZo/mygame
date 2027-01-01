@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HollowChoir.World;
 using UnityEngine;
@@ -5,13 +6,40 @@ using UnityEngine;
 namespace HollowChoir.Game
 {
     /// <summary>
+    /// กรอบของภาพยืนใต้ดิน วัดจากกล้องจริงในฉาก: Right คือแกนขวาของจอในแนวราบ
+    /// Width คือตัวคูณความกว้าง (1/√2 ที่ yaw 45°) Stretch ชดเชยมุมก้มของกล้อง
+    /// </summary>
+    public struct Standing
+    {
+        public bool Enabled;
+        public Vector3 Right;
+        public float Width;
+        public float Stretch;
+
+        /// <summary>ตรงกับที่ UndergroundPlay ใช้วางตัวละครและบันได ถ้า angle ใช้ค่าอื่นภาพจะเอียง</summary>
+        public static Standing From(float yawDegrees, float scale, float stretch)
+        {
+            float radians = yawDegrees * Mathf.Deg2Rad;
+            return new Standing
+            {
+                Enabled = scale > 0f && stretch > 0f,
+                Right = new Vector3((float)Math.Cos(radians), 0f, -(float)Math.Sin(radians)),
+                Width = scale,
+                Stretch = stretch
+            };
+        }
+    }
+
+    /// <summary>
     /// สร้างรูปทรงชั่วคราวของ chunk ใต้ดินและกรอบเป้าหมาย ช่อง (x, y) อยู่ที่ตำแหน่ง x, z ในฉาก และหนึ่งช่องกว้าง 1 หน่วย
     /// กล้องมองจากมุม -x, -z เสมอ จึงสร้างผนังแค่สองด้านที่กล้องเห็น ถ้าวันหนึ่งหมุนกล้องได้ต้องเพิ่มอีกสองด้าน
     /// </summary>
     public static class PlaceholderMeshes
     {
-        const float DetailLift = 0.01f;
-        const float LineHalfWidth = 0.09f;
+        // ขั้น C1: ตัวเลขการวาดมาจาก view.json (ViewSettings) ไม่มีค่าฝังในโค้ด
+        static float DetailLift => ViewSettings.Config.detailLift;
+        static float LineHalfWidth => ViewSettings.Config.lineHalfWidth;
+        static ViewConfig.Shading Light => ViewSettings.Config.shading;
         const byte CanFade = 255;
         const byte Solid = 0;
 
@@ -67,10 +95,24 @@ namespace HollowChoir.Game
             return blockId != null && Blocks.ContainsKey(blockId);
         }
 
-        /// <summary>เลือกสีของวัตถุที่ตั้งบนพื้นไว้หรือยัง เทสต์ใช้ตรวจไฟล์ไทล์ที่ shipped มาจริง</summary>
+        /// <summary>
+        /// เลือกหน้าตาของวัตถุที่ตั้งบนพื้นไว้หรือยัง ขั้น C1: ภาพยืนจาก atlas หรือสีของกล่องก็ถือว่าเลือกแล้ว
+        /// เทสต์ใช้ตรวจไฟล์ไทล์ที่ shipped มาจริง ว่าไม่มีวัตถุที่ตกตารางทั้งสองทาง
+        /// </summary>
         public static bool HasObjectLook(string tileId)
         {
-            return tileId != null && Objects.ContainsKey(tileId);
+            return tileId != null && (Objects.ContainsKey(tileId) || PixelArt.HasUndergroundObject(tileId));
+        }
+
+        /// <summary>
+        /// ช่องนี้ควรวาดเป็นภาพยืนที่ตั้งบนพื้น แทนการยกกล่องสีขึ้นทั้งก้อนหรือยัง หัวข้อ 13.1 ขั้น C1
+        /// </summary>
+        public static bool StandsAsSprite(GroundTile ground)
+        {
+            if (ground.Block != null) return false; // ก้อนที่ผู้เล่นวางกับกำแพงที่ขุดเปิด ยังเป็นกล่องจนกว่าจะถึงขั้น S5
+            TileVariant tile = ground.Tile;
+            if (tile == null || !tile.IsObject || PlaceholderLook.IsLargeObject(tile)) return false; // วัตถุหลายช่องยังไม่มีภาพ
+            return PixelArt.HasUndergroundObject(tile.Id);
         }
 
         /// <summary>สีของสิ่งก่อสร้าง ที่ไม่มีในตารางจะได้สีไม่รู้จักเสมอ</summary>
@@ -99,7 +141,8 @@ namespace HollowChoir.Game
             // ช่องที่อยู่นอก chunk รู้แค่ภาพใหญ่ ถ้าตรงนั้นเป็นวัตถุ จะมีผนังเกินมาหนึ่งแผ่นซ่อนอยู่ข้างในวัตถุ มองไม่เห็น
             float HeightAt(int x, int y)
             {
-                return PlaceholderLook.HeightOf(x < 0 || y < 0 ? ground.SurfaceAt(originX + x, originY + y) : tiles[y * size + x]);
+                // ใช้ความสูงที่ *วาด* จริง: ช่องที่มีภาพยืนแล้วราบติดพื้น ผนังข้างมันต้องลงมาถึงพื้น ไม่ใช่หยุดที่ 0.6
+                return PlaceholderLook.DrawnHeightOf(x < 0 || y < 0 ? ground.SurfaceAt(originX + x, originY + y) : tiles[y * size + x]);
             }
 
             for (int y = 0; y < size; y++)
@@ -107,18 +150,22 @@ namespace HollowChoir.Game
                 for (int x = 0; x < size; x++)
                 {
                     GroundTile here = tiles[y * size + x];
-                    float height = HeightAt(x, y);
+                    // ขั้น C1: วัตถุที่มีภาพยืนแล้วไม่ถูกยกเป็นก้อนอีก ช่องนั้นเหลือแค่พื้นราบหนึ่งแผ่น
+                    bool standing = StandsAsSprite(here);
+                    float height = standing ? 0f : HeightAt(x, y);
                     byte fade = height > 0 ? CanFade : Solid;
-                    Color32 top = Shade(TopColor(here), ((originX + x + originY + y) & 1) == 0 ? 1f : 0.94f, fade);
-                    Color32 left = Shade(top, 0.72f, fade), right = Shade(top, 0.52f, fade);
+                    // ลายตารางใช้กับพื้นเท่านั้น ผิวที่ยกขึ้นต้องเรียบเป็นผืนเดียว ไม่งั้นกำแพงอ่านเป็นก้อนสี่เหลี่ยมเรียงกัน
+                    float pattern = height > 0 ? 1f : ((originX + x + originY + y) & 1) == 0 ? 1f : Light.checker;
+                    Color32 top = Shade(standing ? FloorColor(here) : TopColor(here), pattern, fade);
+                    Color32 left = Shade(top, Light.left, fade), right = Shade(top, Light.right, fade);
 
                     mesh.Flat(x, y, x + 1, y + 1, height, top);
                     float behindX = HeightAt(x - 1, y), behindZ = HeightAt(x, y - 1);
                     if (behindX < height) mesh.SideX(x, y, y + 1, behindX, height, left);
                     if (behindZ < height) mesh.SideZ(y, x, x + 1, behindZ, height, right);
-                    if (height > 0) mesh.Flat(x, y, x + 1, y + 1, 0, Shade(top, 0.35f, Solid)); // พื้นใต้กำแพง เห็นตอนกำแพงโปร่ง
+                    if (height > 0) mesh.Flat(x, y, x + 1, y + 1, 0, Shade(top, Light.wallShadow, Solid)); // พื้นใต้กำแพง เห็นตอนกำแพงโปร่ง
 
-                    if (here.Block != null) continue;
+                    if (standing || here.Block != null) continue;
                     if (here.Macro.Ore != MacroTile.None) AddOre(mesh, x, y, height, behindX < height, behindZ < height, PlaceholderLook.OreColor(here.Macro.Ore));
                     AddDetails(mesh, x, y, height + DetailLift, here.Tile, fade);
                 }
@@ -131,7 +178,7 @@ namespace HollowChoir.Game
         /// <param name="inReach">false = สีหม่น อยู่ไกลเกินเอื้อม</param>
         public static MeshData TargetOutline(bool inReach)
         {
-            const float width = 0.08f;
+            float width = ViewSettings.Config.outlineWidth;
             var mesh = new MeshData();
             Color32 color = inReach ? new Color32(255, 255, 255, Solid) : new Color32(120, 120, 128, Solid);
             mesh.Flat(0, 0, 1, width, 0.02f, color);
@@ -144,8 +191,41 @@ namespace HollowChoir.Game
         /// <summary>แผ่นสีเข้มที่ขยายจากกลางช่องตามความคืบหน้าของการขุด จุดอ้างอิงอยู่กลางช่อง</summary>
         public static MeshData DigProgress()
         {
+            float radius = ViewSettings.Config.progressRadius;
             var mesh = new MeshData();
-            mesh.Flat(-0.42f, -0.42f, 0.42f, 0.42f, 0.03f, new Color32(24, 20, 26, Solid));
+            mesh.Flat(-radius, -radius, radius, radius, ViewSettings.Config.detailLift * 3, new Color32(24, 20, 26, Solid));
+            return mesh;
+        }
+
+        /// <summary>สีพื้นใต้วัตถุที่เป็นภาพยืน ใช้สีของหินพื้นหรือทางเดิน ไม่ใช้สีของวัตถุ</summary>
+        static Color32 FloorColor(GroundTile ground)
+        {
+            MacroTile macro = ground.Macro;
+            Color32 floor = Shade(PlaceholderLook.BiomeColor(macro.Biome), Light.floor, Solid);
+            if (macro.Area == AreaKind.Arena) return Color32.Lerp(floor, Arena, 0.45f);
+            return macro.Area == AreaKind.Route ? Color32.Lerp(floor, Route, 0.18f) : floor;
+        }
+
+        /// <summary>
+        /// ภาพยืนของวัตถุทั้ง chunk ห้ามปนกับแผ่นที่ไม่มีภาพ จึงเป็น mesh แยกและใช้ material ของภาพ
+        /// เรียงจากช่องไกลไปช่องใกล้ กล้อง iso อยู่ทาง -x, -z ช่องที่ x+y มากกว่าจึงอยู่หลังกว่า
+        /// </summary>
+        public static MeshData Standing(GroundTile[] tiles, int size, Standing frame)
+        {
+            var mesh = new MeshData();
+            if (!frame.Enabled || tiles == null) return mesh;
+            for (int diagonal = 2 * (size - 1); diagonal >= 0; diagonal--)
+            {
+                for (int x = Mathf.Max(0, diagonal - size + 1); x <= Mathf.Min(size - 1, diagonal); x++)
+                {
+                    GroundTile here = tiles[(diagonal - x) * size + x];
+                    if (!StandsAsSprite(here)) continue;
+                    PixelSprite sprite = PixelArt.UndergroundObject(here.Tile.Id).Value;
+                    mesh.Billboard(sprite, new Vector3(x + 0.5f, 0f, (diagonal - x) + 0.5f), frame.Right,
+                        sprite.Width / (float)PixelArt.PixelsPerUnit * frame.Width, sprite.Height / (float)PixelArt.PixelsPerUnit * frame.Width * frame.Stretch, true);
+                }
+            }
+
             return mesh;
         }
 
@@ -165,7 +245,7 @@ namespace HollowChoir.Game
             if (macro.Terrain == TerrainKind.Rock) return PlaceholderLook.IsLargeObject(tile) ? Color32.Lerp(biome, Object, 0.4f) : biome;
             if (tile.Solid) return Object;
 
-            Color32 floor = Shade(biome, 0.42f, Solid);
+            Color32 floor = Shade(biome, Light.floor, Solid);
             if (macro.Area == AreaKind.Arena) return Color32.Lerp(floor, Arena, 0.45f);
             return macro.Area == AreaKind.Route ? Color32.Lerp(floor, Route, 0.18f) : floor;
         }
@@ -173,7 +253,8 @@ namespace HollowChoir.Game
         /// <summary>แร่อยู่เหนือแนวราก ถ้าสูงเท่ากันภาพจะกระพริบ</summary>
         static void AddOre(MeshData mesh, float x, float y, float height, bool left, bool right, Color32 ore)
         {
-            mesh.Flat(x + 0.25f, y + 0.25f, x + 0.75f, y + 0.75f, height + DetailLift * 2, Shade(ore, 1f, CanFade));
+            float inset = 0.5f - ViewSettings.Config.progressRadius / 2f;
+            mesh.Flat(x + inset, y + inset, x + 1 - inset, y + 1 - inset, height + DetailLift * 2, Shade(ore, 1f, CanFade));
             if (left) mesh.SideX(x - DetailLift, y + 0.3f, y + 0.7f, height * 0.35f, height * 0.7f, Shade(ore, 0.8f, CanFade));
             if (right) mesh.SideZ(y - DetailLift, x + 0.3f, x + 0.7f, height * 0.35f, height * 0.7f, Shade(ore, 0.6f, CanFade));
         }

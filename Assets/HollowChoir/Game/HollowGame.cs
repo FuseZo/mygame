@@ -96,6 +96,7 @@ namespace HollowChoir.Game
             if (!SkillLoader.TryCreateSkills(out _progress)) return false;
 
             Stopwatch watch = Stopwatch.StartNew();
+            ViewSettings.TryLoad(); // ภาพไม่ใช่ข้อมูลของโลก อ่านไม่พบก็ยังวาดต่อด้วยค่า default
             if (!UndergroundLoader.TryCreateGround(worldSeed, out _ground, out _mapVersion)) return false;
             // โพรงถล่มต้องรู้จัก block ที่จะใช้ใน digging.json จึงสร้างระบบเอาตัวรอดหลังโหลดแผนที่
             if (!SurvivalLoader.TryCreateState(worldSeed, _ground.Config, out _survival)) return false;

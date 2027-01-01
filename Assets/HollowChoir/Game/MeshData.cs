@@ -36,16 +36,40 @@ namespace HollowChoir.Game
         /// <param name="canFade">true = โปร่งได้เมื่อบังตัวละคร</param>
         public void Sprite(PixelSprite sprite, Vector3 position, bool canFade)
         {
-            const float unit = PixelArt.PixelsPerUnit, atlas = PixelArt.AtlasSize;
-            // หดเข้าเล็กน้อย ขอบภาพจึงไม่ดึงพิกเซลของภาพข้าง ๆ มา
-            const float inset = 1 / 64f;
+            const float unit = PixelArt.PixelsPerUnit;
             float left = position.x - sprite.AnchorX / unit, right = left + sprite.Width / unit;
             float top = position.y + sprite.AnchorY / unit, bottom = top - sprite.Height / unit;
+            Quad(new Vector3(left, bottom, position.z), new Vector3(left, top, position.z), new Vector3(right, top, position.z), new Vector3(right, bottom, position.z), sprite, canFade);
+        }
+
+        /// <summary>
+        /// ภาพยืนที่ตั้งฉากกับพื้นในโลกสามมิติ กล้อง iso มองมาจากทาง -x, -z จึงต้องวางตามแนวขวาของจอ
+        /// เรียงจุดตามเข็มนาฬิกาเมื่อมองจากด้านหน้าเหมือน Sprite ไม่อย่างนั้น Unity จะ cull ทิ้ง
+        /// </summary>
+        /// <param name="position">จุดที่จุดอ้างอิงของภาพจะไปวาง</param>
+        /// <param name="right">แกนไปทางขวาของจอในแนวราบ ตั้งฉากกับทิศที่กล้องมอง</param>
+        /// <param name="width">ความกว้างจริงของภาพ เท่านี้คูณกับอัตราส่วนภาพ</param>
+        /// <param name="height">ความสูงจริงของภาพ รวมการยืดชดเชยมุมก้มของกล้องแล้ว</param>
+        public void Billboard(PixelSprite sprite, Vector3 position, Vector3 right, float width, float height, bool canFade)
+        {
+            if (width <= 0 || height <= 0 || sprite.Width <= 0 || sprite.Height <= 0) return;
+            // จุดอ้างอิงวัดจากมุมบนซ้ายของภาพ ลากกรอบภาพออกมาจากตำแหน่งที่จุดอ้างอิงไปยืน
+            Vector3 side = right * (sprite.AnchorX / (float)sprite.Width * width);
+            Vector3 bottom = position - side + Vector3.up * (sprite.AnchorY / (float)sprite.Height * height - height);
+            Vector3 top = bottom + Vector3.up * height;
+            Quad(bottom, top, top + right * width, bottom + right * width, sprite, canFade);
+        }
+
+        /// <summary>แผ่นภาพสี่เหลี่ยม จุดเรียงตามเข็มนาฬิกาเมื่อมองจากด้านหน้า</summary>
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, PixelSprite sprite, bool canFade)
+        {
+            const float atlas = PixelArt.AtlasSize;
+            // หดเข้าเล็กน้อย ขอบภาพจึงไม่ดึงพิกเซลของภาพข้าง ๆ มา
+            const float inset = 1 / 64f;
             float u0 = (sprite.X + inset) / atlas, u1 = (sprite.X + sprite.Width - inset) / atlas;
             float v0 = 1 - (sprite.Y + sprite.Height - inset) / atlas, v1 = 1 - (sprite.Y + inset) / atlas;
 
-            Quad(new Vector3(left, bottom, position.z), new Vector3(left, top, position.z), new Vector3(right, top, position.z), new Vector3(right, bottom, position.z),
-                new Color32(255, 255, 255, canFade ? (byte)255 : (byte)0));
+            Quad(a, b, c, d, new Color32(255, 255, 255, canFade ? (byte)255 : (byte)0));
             Uvs.Add(new Vector2(u0, v0));
             Uvs.Add(new Vector2(u0, v1));
             Uvs.Add(new Vector2(u1, v1));

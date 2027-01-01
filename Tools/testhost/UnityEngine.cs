@@ -478,6 +478,7 @@ namespace UnityEngine
 
     public static class Application
     {
+        public static string dataPath = Path.Combine(UnityHost.ProjectRoot ?? ".", "Assets");
         public static string streamingAssetsPath = Path.Combine(UnityHost.ProjectRoot ?? ".", "Assets", "StreamingAssets");
         public static string persistentDataPath = Path.Combine(Path.GetTempPath(), "hollow-choir-testhost");
         public static string version = "0.1";

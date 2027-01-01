@@ -19,6 +19,9 @@ namespace HollowChoir.Game
             public GroundTile[] Tiles;
             /// <summary>รอเปลี่ยนเป็น Mesh บน main thread</summary>
             public MeshData MeshData;
+            /// <summary>ภาพยืนของวัตถุใน chunk นี้ แยก mesh เพราะต้องใช้ material ของภาพ</summary>
+            public MeshData Standing;
+            public MeshFilter StandingView;
             /// <summary>Edits.Version ตอนที่เตรียม Tiles และ MeshData</summary>
             public int EditsVersion;
             public MeshFilter View;
@@ -26,17 +29,24 @@ namespace HollowChoir.Game
 
         readonly EditedUnderground _ground;
         readonly Material _material;
+        /// <summary>material ของภาพ atlas ว่าง = วาดแต่กล่องสี ไม่มีชั้นภาพยืน</summary>
+        readonly Material _sprites;
         readonly Transform _parent;
         readonly ChunkStreamer<LoadedChunk> _chunks;
         readonly HashSet<ChunkCoord> _changed = new HashSet<ChunkCoord>();
         readonly int _size;
 
+        /// <summary>กรอบภาพยืน มาจากมุมกล้องจริงที่ชั้นเล่นตั้งไว้</summary>
+        readonly Standing _frame;
+
         public int LoadedCount => _chunks.LoadedCount;
 
-        public UndergroundView(EditedUnderground ground, int loadRadius, Material material, Transform parent)
+        public UndergroundView(EditedUnderground ground, int loadRadius, Material material, Material sprites, Standing frame, Transform parent)
         {
             _ground = ground;
             _material = material;
+            _sprites = sprites;
+            _frame = frame;
             _parent = parent;
             _size = ground.World.Config.chunkSize;
             _chunks = new ChunkStreamer<LoadedChunk>(loadRadius, MaxPendingChunks, ground.World.Contains, Build);
@@ -92,6 +102,8 @@ namespace HollowChoir.Game
             chunk.EditsVersion = _ground.Edits.Version; // อ่านก่อนเริ่ม ถ้ามีการแก้ระหว่างนี้ Show จะรู้
             chunk.Tiles = _ground.Apply(chunk.Base);
             chunk.MeshData = PlaceholderMeshes.Chunk(_ground, chunk.Coord, chunk.Tiles);
+            // หัวข้อ 13.1 ขั้น C1: วัตถุที่มีภาพยืนแล้วถูกวาดเป็นอีกชั้นหนึ่ง พื้นข้างใต้เป็นแผ่นราบ
+            chunk.Standing = PlaceholderMeshes.Standing(chunk.Tiles, _size, _frame);
         }
 
         void Show(ChunkCoord coord, LoadedChunk chunk)
@@ -99,20 +111,40 @@ namespace HollowChoir.Game
             if (chunk.EditsVersion != _ground.Edits.Version) Prepare(chunk); // มีการขุดระหว่างที่ chunk นี้กำลังโหลด
             chunk.View = CreateObject("Chunk " + coord, null, _material, _parent);
             chunk.View.transform.position = new Vector3(coord.X * _size, 0, coord.Y * _size);
+            if (_sprites != null && _frame.Enabled)
+            {
+                chunk.StandingView = CreateObject("Objects " + coord, null, _sprites, _parent);
+                chunk.StandingView.transform.position = chunk.View.transform.position;
+            }
+
             SetMesh(chunk);
         }
 
         static void Hide(ChunkCoord coord, LoadedChunk chunk)
         {
-            UnityEngine.Object.Destroy(chunk.View.sharedMesh); // Unity ไม่ลบ mesh ให้เองเมื่อลบ GameObject
-            UnityEngine.Object.Destroy(chunk.View.gameObject);
+            Destroy(chunk.View);
+            Destroy(chunk.StandingView);
+        }
+
+        static void Destroy(MeshFilter view)
+        {
+            if (view == null) return;
+            UnityEngine.Object.Destroy(view.sharedMesh); // Unity ไม่ลบ mesh ให้เองเมื่อลบ GameObject
+            UnityEngine.Object.Destroy(view.gameObject);
         }
 
         static void SetMesh(LoadedChunk chunk)
         {
-            if (chunk.View.sharedMesh != null) UnityEngine.Object.Destroy(chunk.View.sharedMesh);
-            chunk.View.sharedMesh = chunk.MeshData.ToMesh(chunk.View.name);
-            chunk.MeshData = null;
+            Swap(chunk.View, ref chunk.MeshData);
+            Swap(chunk.StandingView, ref chunk.Standing);
+        }
+
+        static void Swap(MeshFilter view, ref MeshData data)
+        {
+            if (view == null) return;
+            if (view.sharedMesh != null) UnityEngine.Object.Destroy(view.sharedMesh);
+            view.sharedMesh = data.ToMesh(view.name);
+            data = null;
         }
 
         public static MeshFilter CreateObject(string name, Mesh mesh, Material material, Transform parent)

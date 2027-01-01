@@ -144,7 +144,8 @@ namespace HollowChoir.Game
             : base(session, "Underground", parent)
         {
             _ground = ground;
-            _view = new UndergroundView(ground, loadRadius, blocks, Root);
+            // ภาพยืนใต้ดินต้องรู้แกนขวาของจอและมุมก้ม จึงส่งกรอบจากกล้องจริงลงไปให้ layer ของ chunk
+            _view = new UndergroundView(ground, loadRadius, blocks, sprites, Standing.From(Session.Iso.Config.yaw, SpriteScale, Session.Iso.UprightStretch), Root);
             _outlineNear = PlaceholderMeshes.TargetOutline(true).ToMesh("Target in reach");
             _outlineFar = PlaceholderMeshes.TargetOutline(false).ToMesh("Target too far");
             _outline = UndergroundView.CreateObject("Target outline", _outlineNear, blocks, Root);
@@ -321,7 +322,7 @@ namespace HollowChoir.Game
             Session.TrackTime("dig:" + rule.id, Time.deltaTime, PlayerChunk);
             _digSeconds += Time.deltaTime * tool.speed * (Session.Mine?.DigSpeed() ?? 1);
             float done = Mathf.Min(1, _digSeconds / rule.seconds);
-            _progress.position = new Vector3(tile.x + 0.5f, PlaceholderLook.HeightOf(ground), tile.y + 0.5f);
+            _progress.position = new Vector3(tile.x + 0.5f, PlaceholderLook.DrawnHeightOf(ground), tile.y + 0.5f);
             _progress.localScale = new Vector3(done, 1, done);
             if (done < 1) return;
 
@@ -480,7 +481,7 @@ namespace HollowChoir.Game
 
         float HeightAt(int x, int y)
         {
-            return _view.TryGetTile(x, y, out GroundTile tile) ? PlaceholderLook.HeightOf(tile) : 0;
+            return _view.TryGetTile(x, y, out GroundTile tile) ? PlaceholderLook.DrawnHeightOf(tile) : 0;
         }
     }
 }
