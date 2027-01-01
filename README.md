@@ -28,7 +28,7 @@
 | 11.3 ศัตรู 1 ตัว + dash ของผู้เล่น | รวมอยู่ในขั้น S6/S7 ของตารางใหม่ |
 
 ## ทดสอบอัตโนมัติ
-Window > General > Test Runner > EditMode > Run All (343 ข้อ)
+Window > General > Test Runner > EditMode > Run All (345 ข้อ)
 
 รันนอก Unity ได้ด้วย `./Tools/testhost/build.sh` (ดู `Tools/testhost/README.md`) แต่ shader และการ import ภาพยังต้องเช็คใน Unity จริง
 ขั้นตอนทดสอบทั้ง 3 ชั้น (อัตโนมัติ + checklist ในเกม + regression) และวิธีรายงานผลอยู่ใน [docs/test-plan-v0.1.md](docs/test-plan-v0.1.md)

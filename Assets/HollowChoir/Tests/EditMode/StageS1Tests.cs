@@ -245,5 +245,15 @@ namespace HollowChoir.Tests
             Assert.That(ore, Is.GreaterThanOrEqualTo(8), "รอบบ้านต้องมีก้อนแร่ให้ทุบอย่างน้อย " + 8 + " จุด เดินถึงโดยไม่ต้องขุด");
             Assert.That(stones, Is.GreaterThanOrEqualTo(6), "ต้องมีหินให้ทุบเอาหินภายในระยะที่เดินถึงจากบันได");
         }
+
+        [Test]
+        public void TheOnScreenHelpUsesTheSameVerbAsTheRefusal()
+        {
+            string help = PlayText.UndergroundHelp.ToLower();
+            Assert.That(help, Does.Contain("smash"), "ข้อความช่วยบนจอสอนกริยาไม่ตรงกับที่เกมตอบตอนปฏิเสธ");
+            Assert.That(help, Does.Contain("floor"), "ต้องบอกว่าอะไรคือสิ่งที่ทุบได้ (ของที่ตั้งบนพื้น)");
+            Assert.That(help.Contains("dig"), Is.False, "ห้ามสอนให้ขุดอีก หัวข้อ 13.1");
+            Assert.That(PlayText.SurfaceHelp.ToLower().Contains("dig"), Is.False, "บนดินก็ไม่มีอะไรให้ขุดแล้ว");
+        }
     }
 }
