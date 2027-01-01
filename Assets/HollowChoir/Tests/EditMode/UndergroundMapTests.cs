@@ -125,7 +125,8 @@ namespace HollowChoir.Tests
         {
             // ค่านี้คำนวณบน .NET (Linux) ถ้าใน Unity ได้ค่าอื่น แปลว่าเครื่องคนละแบบจะเห็นแผนที่ไม่ตรงกันใน co-op
             // ถ้าตั้งใจเปลี่ยนวิธีสร้างแผนที่ ให้แก้ค่านี้ และรู้ไว้ว่าโลกในเซฟเดิมจะเปลี่ยนด้วย
-            Assert.That(Fingerprint(new UndergroundMap(Config(), Seed), 300), Is.EqualTo(1664330827u));
+            // เปลี่ยนรอบหัวข้อ 13.1: ช่องแร่กลายเป็นพื้นที่มีก้อนแร่ตั้งอยู่ โลกจาก seed เดิมจึงคนละใบกับของเก่า
+            Assert.That(Fingerprint(new UndergroundMap(Config(), Seed), 300), Is.EqualTo(2022482188u));
         }
 
         [Test]
@@ -182,7 +183,8 @@ namespace HollowChoir.Tests
             {
                 MacroTile[] biome = tiles.Where(t => t.Biome == b).ToArray();
                 double water = Share(biome, t => t.Terrain == TerrainKind.Water);
-                double rock = Share(biome.Where(t => t.Terrain != TerrainKind.Water).ToArray(), t => t.Terrain == TerrainKind.Rock);
+                // ช่องแร่คือพื้นที่มีก้อนแร่ตั้งอยู่ เดินไม่ได้เหมือนหิน จึงนับรวมกัน (หัวข้อ 13.1)
+                double rock = Share(biome.Where(t => t.Terrain != TerrainKind.Water).ToArray(), t => t.Terrain == TerrainKind.Rock || t.Ore != MacroTile.None);
 
                 Assert.That((double)biome.Length / tiles.Length, Is.EqualTo(0.5).Within(0.1));
                 Assert.That(water, Is.EqualTo(config.biomes[b].water).Within(0.03));
@@ -196,12 +198,13 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void Ore_IsOnlyInsideRockAndOnlyInItsZones()
+        public void Ore_StandsOnTheFloor_AndOnlyInItsZones()
         {
             var tiles = AllTiles(new UndergroundMap(Config(), Seed), 300).Select(t => t.tile).ToArray();
             MacroTile[] withOre = tiles.Where(t => t.Ore != MacroTile.None).ToArray();
 
-            Assert.That(withOre.All(t => t.Terrain == TerrainKind.Rock));
+            // หัวข้อ 13.1: แร่ไม่ได้ฝังในผนังที่ทุบไม่ได้ แต่เปิดช่องนั้นเป็นพื้นที่มีก้อนแร่ตั้งอยู่
+            Assert.That(withOre.All(t => t.Terrain == TerrainKind.Floor));
             Assert.That(withOre.Where(t => t.Ore == 1).All(t => t.Zone == 1));
             Assert.That(withOre.Any(t => t.Ore == 0 && t.Zone == 0) && withOre.Any(t => t.Ore == 1));
         }

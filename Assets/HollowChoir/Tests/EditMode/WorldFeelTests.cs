@@ -113,17 +113,19 @@ namespace HollowChoir.Tests
             for (long seed = 0; seed < 3; seed++)
             {
                 var map = new UndergroundMap(config, seed);
-                int rock = 0, total = 0;
+                int blocked = 0, total = 0;
                 for (int y = -120; y <= 120; y += 2)
                     for (int x = -120; x <= 120; x += 2)
                     {
                         double distance = Math.Sqrt((double)x * x + (double)y * y);
                         if (distance < config.safeRadius + 4 || distance > 120) continue;
                         total++;
-                        if (map.TileAt(x, y).Terrain == TerrainKind.Rock) rock++;
+                        MacroTile tile = map.TileAt(x, y);
+                        // หัวข้อ 13.1: ก้อนแร่บนพื้นก็เดินผ่านไม่ได้ จึงนับรวมกับผนัง
+                        if (tile.Terrain == TerrainKind.Rock || tile.Ore != MacroTile.None) blocked++;
                     }
 
-                Assert.That(rock / (double)total, Is.GreaterThanOrEqualTo(0.52), "seed " + seed + ": หินน้อยไป ใต้ดินจะกลายเป็นลานโล่ง");
+                Assert.That(blocked / (double)total, Is.GreaterThanOrEqualTo(0.52), "seed " + seed + ": ทึบไปน้อยไป ใต้ดินจะกลายเป็นลานโล่ง");
             }
         }
 

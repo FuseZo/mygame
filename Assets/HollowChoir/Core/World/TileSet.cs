@@ -66,7 +66,13 @@ namespace HollowChoir.World
 
         public const string OpenEdge = "open";
         const int MaxPaletteTiles = 64;
+        // หัวข้อ 13.1: แร่ไม่ได้ฝังในผนัง แต่เป็นก้อนแร่ที่ตั้งบนพื้น จึงมีพื้นที่ของตัวเองหนึ่งชื่อต่อแร่หนึ่งชนิด
+        // ("ore_copper" ฯลฯ ต่อท้ายจากรายการ ores ใน underground.json) ไทล์ของมัน solid จึงเดินผ่านไม่ได้จนกว่าจะทุบ
         static readonly string[] UndergroundNames = { "bedrock", "floor", "rock", "water", "route", "arena" };
+        const string OrePrefix = "ore_";
+        readonly int _oreBase = UndergroundNames.Length;
+        readonly int _oreCount;
+        readonly string[] _lookup;
 
         readonly List<TileVariant> _variants = new List<TileVariant>();
         readonly List<TileSetConfig.Tile> _sources = new List<TileSetConfig.Tile>();
@@ -84,8 +90,17 @@ namespace HollowChoir.World
         /// <summary>ไทล์ใต้ดิน</summary>
         /// <exception cref="ArgumentException">ไฟล์ไทล์ใช้ไม่ได้ ข้อความมีปัญหาทุกข้อ</exception>
         public TileSet(TileSetConfig config, UndergroundConfig world)
-            : this(config, UndergroundNames, new[] { "route", "arena" }, world.biomes.Select(b => b.id).ToArray())
+            : this(config, UndergroundGrounds(world), new[] { "route", "arena" }, world.biomes.Select(b => b.id).ToArray())
         {
+            _oreCount = world?.ores?.Length ?? 0;
+        }
+
+        /// <summary>ชื่อพื้นที่ที่ไฟล์ไทล์ใต้ดินใช้ได้ รวมช่องของแร่ทุกชนิดใน underground.json</summary>
+        static string[] UndergroundGrounds(UndergroundConfig world)
+        {
+            return UndergroundNames
+                .Concat((world?.ores ?? new UndergroundConfig.Ore[0]).Select(ore => OrePrefix + ore.id))
+                .ToArray();
         }
 
         /// <param name="grounds">ชื่อพื้นที่ใช้ใน "on" ของไฟล์ได้</param>
@@ -111,10 +126,11 @@ namespace HollowChoir.World
             }
 
             _biomeCount = biomes.Length;
+            _lookup = Array.ConvertAll(grounds, name => UsedGround(config, name) ? name : "floor");
             _palettes = new Palette[grounds.Length * _biomeCount];
             for (int ground = 0; ground < grounds.Length; ground++)
                 for (int biome = 0; biome < _biomeCount; biome++)
-                    _palettes[ground * _biomeCount + biome] = CreatePalette(ground * _biomeCount + biome, grounds[ground], biomes[biome], problems);
+                    _palettes[ground * _biomeCount + biome] = CreatePalette(ground * _biomeCount + biome, _lookup[ground], biomes[biome], problems);
             ThrowIfAny(problems);
 
             CheckFallbacksFit(problems);
@@ -143,7 +159,18 @@ namespace HollowChoir.World
         internal Palette PaletteFor(MacroTile macro)
         {
             if (macro.Terrain == TerrainKind.Bedrock) return _palettes[0];
+            // หัวข้อ 13.1: ช่องที่มีแร่ต้องได้ก้อนแร่ของแร่นั้น ไม่ใช่ลายพื้นสุ่ม ๆ
+            if (macro.Area == AreaKind.Wild && macro.Ore != MacroTile.None && macro.Ore < _oreCount)
+                return PaletteFor(_oreBase + macro.Ore, macro.Biome);
             return PaletteFor(macro.Area == AreaKind.Wild ? (int)macro.Terrain : 3 + (int)macro.Area, macro.Biome);
+        }
+
+        /// <summary>ไฟล์ไทล์นี้พูดถึงพื้นที่ชื่อนี้บ้างไหม ไฟล์เก่าหรือไฟล์ในเทสต์ที่ยังไม่มีช่องแร่จะใช้ไทล์ของพื้นแทน</summary>
+        static bool UsedGround(TileSetConfig config, string name)
+        {
+            foreach (TileSetConfig.Tile tile in config.tiles ?? new TileSetConfig.Tile[0])
+                if (tile?.on != null && tile.on.Contains(name)) return true;
+            return false;
         }
 
         internal Palette PaletteFor(int ground, int biome)

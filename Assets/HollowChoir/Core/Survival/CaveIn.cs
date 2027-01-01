@@ -61,6 +61,9 @@ namespace HollowChoir.Survival
         {
             if (isOpen == null) throw new ArgumentNullException(nameof(isOpen));
 
+            // หัวข้อ 13.1: ผนังทุบไม่ได้ จึงไม่มีโพรงที่ผู้เล่นเจาะเอง ไฟล์ปิดไว้ได้โดยไม่ลบระบบ (หัวข้อ 12)
+            if (!Rules.enabled) return new Outcome(CaveInKind.None, (x, y), new (int x, int y)[0], 0);
+
             (int x, int y) cracked = NearestCrack(x, y);
             if (cracked.x != int.MinValue)
             {

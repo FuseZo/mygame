@@ -89,13 +89,14 @@ namespace HollowChoir.Tests
             ItemRules rules = Rules();
 
             string[] withTable = digging.dig.Where(rule => !string.IsNullOrEmpty(rule.loot)).Select(rule => rule.id).ToArray();
-            Assert.That(withTable, Is.SupersetOf(new[] { "copper", "iron", "echo_crystal", "supply_crate", "tank_wreck", "sunken_bell", "choir_statue" }));
+            Assert.That(withTable, Is.SupersetOf(new[] { "copper", "iron", "echo_crystal", "supply_crate", "tank_wreck", "sunken_bell", "choir_statue", "boulder" }));
 
             foreach (DiggingConfig.Dig rule in digging.dig.Where(r => !string.IsNullOrEmpty(r.loot)))
                 Assert.That(loot.Has(rule.loot), Is.True, "dig." + rule.id + " อ้างตาราง " + rule.loot + " ที่ไม่มีใน loot.json");
 
             Assert.That(loot.CrossProblems(rules), Is.Empty, "ของในตารางต้องมีใน items.json ด้วย");
-            Assert.That(loot.TableIds.Count(), Is.EqualTo(7));
+            // ก้อนหินบนพื้นมาเพิ่มในหัวข้อ 13.1 (ทุบได้) จึงมีตารางของ 8 ตาราง
+            Assert.That(loot.TableIds.Count(), Is.EqualTo(8));
         }
 
         [Test]

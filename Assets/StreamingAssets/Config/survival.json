@@ -75,6 +75,7 @@
     "swimSpeed": 0.55
   },
   "caveIn": {
+    "enabled": false,
     "unsupportedNeeded": 3,
     "chance": 0.35,
     "deepChance": 0.8,

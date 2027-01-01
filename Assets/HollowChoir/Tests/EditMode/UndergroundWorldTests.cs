@@ -161,7 +161,8 @@ namespace HollowChoir.Tests
             for (int i = 0; i < area.Tiles.Length; i++)
                 hash = StableHash.At(hash, area.Tiles[i], (int)area.Macro[i].Terrain * 16 + (int)area.Macro[i].Area);
 
-            Assert.That(hash, Is.EqualTo(2694490721u));
+            // เปลี่ยนรอบหัวข้อ 13.1: ช่องแร่กลายเป็นพื้นที่มีก้อนแร่ตั้งอยู่
+            Assert.That(hash, Is.EqualTo(145167544u));
         }
 
         [Test]

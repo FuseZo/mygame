@@ -63,9 +63,20 @@ namespace HollowChoir.Tests
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
 
+        // ชุดนี้ทดสอบ "กลไก" การทุบ/ขุด จึงเปิด wallsBreakable ไว้โหมดเดิม
+        // ค่าจริงใน digging.json เป็น false ตามหัวข้อ 13.1 และมีเทสต์ใน StageS1Tests เฝ้าไว้
         static DiggingConfig Config()
         {
-            return JsonUtility.FromJson<DiggingConfig>(File.ReadAllText(System.IO.Path.Combine(Application.streamingAssetsPath, "Config", "digging.json")));
+            return GroundConfig(read: true);
+        }
+
+        static DiggingConfig GroundConfig(bool read)
+        {
+            DiggingConfig config = read
+                ? JsonUtility.FromJson<DiggingConfig>(File.ReadAllText(System.IO.Path.Combine(Application.streamingAssetsPath, "Config", "digging.json")))
+                : new DiggingConfig();
+            config.wallsBreakable = true;
+            return config;
         }
 
         internal static EditedUnderground Ground(DiggingConfig config = null)
@@ -139,9 +150,10 @@ namespace HollowChoir.Tests
         {
             for (int ore = 0; ore < _world.Config.ores.Length; ore++)
             {
-                (int x, int y, GroundTile tile) = Find(t => t.Macro.Ore == ore && !t.Tile.IsObject);
+                // หัวข้อ 13.1: แร่คือก้อนแร่ที่ตั้งบนพื้นที่หาเจอจาก Macro.Ore เหมือนเดิม
+                (int x, int y, GroundTile tile) = Find(t => t.Macro.Ore == ore);
                 _ground.Dig(x, y, tile, AnyTool, _items);
-                Assert.That(_items.Count(_world.Config.ores[ore].id), Is.EqualTo(1));
+                Assert.That(_items.Count(_world.Config.ores[ore].id), Is.GreaterThanOrEqualTo(1), "ตาราง loot ให้ได้มากกว่าหนึ่งชิ้น");
                 Assert.That(TileAt(_ground, x, y).Macro.Ore, Is.EqualTo(MacroTile.None));
             }
 
@@ -180,16 +192,21 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void DiggingAnObjectInRock_AlsoGivesTheOreInside()
+        public void TheOreNode_IsTheObjectThatHoldsTheOre()
         {
-            (int x, int y, GroundTile tile) = Find(t => t.Tile.Id == "hanging_house" && t.Macro.Ore != MacroTile.None);
-            string ore = _world.Config.ores[tile.Macro.Ore].id;
-            int expected = Enumerable.Range(0, 9).Count(i =>
-                _world.MacroAt(x - tile.Tile.PartX + i % 3, y - tile.Tile.PartY + i / 3).Ore == tile.Macro.Ore);
+            // หัวข้อ 13.1: แต่ก่อนแร่ซ่อนอยู่ในผนังใต้วัตถุ ตอนนี้ก้อนแร่คือวัตถุนั้นเอง
+            // กติกาที่ต้อง stays เหมือนเดิม: กฎของช่องคือกฎของแร่นั้น ได้แร่ตอนทุบ และเหลือพื้นที่เดินได้
+            (int x, int y, GroundTile node) = Find(t => t.Macro.Ore != MacroTile.None && t.Tile.IsObject);
+            string ore = _world.Config.ores[node.Macro.Ore].id;
+            DiggingConfig.Dig rule = _ground.RuleFor(x, y, node);
 
-            Assert.That(_ground.Dig(x, y, tile, AnyTool, _items).Count, Is.EqualTo(9));
-            Assert.That(_items.Count(ore), Is.EqualTo(expected));
-            Assert.That(_items.Count("stone"), Is.EqualTo(9));
+            Assert.That(rule.id, Is.EqualTo(ore), "ก้อนแร่ต้องตัดสินด้วยกฎของแร่ชนิดนั้น ไม่ใช่กฎหิน");
+            Assert.That(_ground.Dig(x, y, node, AnyTool, _items).Count, Is.EqualTo(1));
+            Assert.That(_items.Count(ore), Is.GreaterThanOrEqualTo(1));
+
+            GroundTile after = TileAt(_ground, x, y);
+            Assert.That(after.Walkable, Is.True, "ทุบก้อนแร่แล้วต้องเดินผ่านช่องนั้นได้");
+            Assert.That(after.Macro.Ore, Is.EqualTo(MacroTile.None));
         }
 
         [Test]
