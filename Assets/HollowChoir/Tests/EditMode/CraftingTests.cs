@@ -90,10 +90,11 @@ namespace HollowChoir.Tests
         }
 
         [Test]
-        public void OreNode_NeedsTheToolOfItsOwnLevel()
+        public void OreNode_KeepsTheTierOfItsOre()
         {
-            // หัวข้อ 13.1 + 13.2: ก้อนแร่เป็นวัตถุที่ตั้งบนพื้น และต้องใช้เครื่องมือของขั้นแร่ชนิดนั้น
-            // ทองแดง = tier 0 เหล็ก = tier 1 ผลึกเสียงสะท้อน = tier 2 ตาม digging.json ห้ามใช้ทางลัด
+            // หัวข้อ 13.1 + 13.2: ก้อนแร่เป็นวัตถุที่ตั้งบนพื้น และขั้นของวัตถุต้องเท่าขั้นของแร่
+            // ทองแดง = tier 0 เหล็ก = tier 1 ผลึกเสียงสะท้อน = tier 2 ตาม digging.json
+            // กติกาเทียบเครื่องมือจริงอยู่ใน TierGate_ComparesTheToolTableNotTheOreName
             for (int ore = 0; ore < _ground.World.Config.ores.Length; ore++)
             {
                 int expect = ore;
@@ -105,6 +106,36 @@ namespace HollowChoir.Tests
             // วัตถุธรรมดาที่ไม่มีแร่ยังใช้เครื่องมือขั้นต่ำสุดได้ เช่นกล่องเสบียง
             (int crateX, int crateY, GroundTile crate) = DiggingTests.Find(_ground, tile => tile.Tile.Id == "supply_crate");
             Assert.That(_ground.RuleFor(crateX, crateY, crate).tier, Is.Zero);
+        }
+
+        [Test]
+        public void TierGate_ComparesTheToolTableNotTheOreName()
+        {
+            // กติกาจริงคือ "tier ของสิ่ว >= tier ของวัตถุ" ไม่ใช่ "สิ่วชื่อเดียวกับแร่"
+            // ผลที่ตามมาสองข้อนี้ต้องห้ามเพี้ยน เพราะเป็นเงื่อนไขที่ความก้าวหน้าของ V0.1 ยืนอยู่บนนั้น
+            var crafting = new Crafting(Config(), _ground.Config, Crops());
+            DiggingConfig.Dig Rule(string id) { return _ground.Config.dig.Single(dig => dig.id == id); }
+
+            Assert.That(crafting.DigProblem(Rule("iron"), Bag("copper_pickaxe")), Is.Null,
+                "แร่เหล็กต้องทุบได้ด้วยสิ่วที่ได้มาตั้งแต่ต้น มิฉะนั้นความก้าวหน้าจะตัน (สิ่วเหล็กต้องใช้เหล็ก)");
+            Assert.That(crafting.DigProblem(Rule("boulder"), Bag("copper_pickaxe")), Is.Null,
+                "ก้อนหินบนพื้นคือแหล่งหินของ V0.1 ต้องทุบได้ด้วยสิ่วขั้นแรก");
+
+            string echoWithCopper = crafting.DigProblem(Rule("echo_crystal"), Bag("copper_pickaxe"));
+            Assert.That(echoWithCopper, Does.Contain("too soft"), "ผลึกเสียงสะท้อนต้องห้ามทุบด้วยสิ่วทองแดง");
+            Assert.That(echoWithCopper, Does.Contain("iron_pickaxe"), "ข้อความต้องบอกชื่อกุญแจที่ขาด ไม่ใช่บอกกว้าง ๆ");
+            Assert.That(crafting.DigProblem(Rule("echo_crystal"), Bag("iron_pickaxe")), Is.Null,
+                "สิ่วเหล็กคือกุญแจของผลึกเสียงสะท้อนตาม tier ที่อยู่ในไฟล์");
+        }
+
+        /// <summary>กระเป๋าที่ถือของชิ้นนั้นอยู่ในมือ (ช่อง 0) เพราะกติกาตัดสินจากของที่ถือ ไม่ใช่ของทั้งกระเป๋า</summary>
+        Inventory Bag(string tool)
+        {
+            var items = new Inventory();
+            Assert.That(items.Add(tool, 1), Is.Zero, tool + " ต้องเป็นของใน items.json");
+            items.Select(0);
+            Assert.That(items.Held, Is.EqualTo(tool));
+            return items;
         }
 
         /// <summary>สูตรใน crafting.json ใช้ผลผลิตจากฟาร์ม จึงต้องส่งกฎฟาร์มไปตรวจด้วย</summary>

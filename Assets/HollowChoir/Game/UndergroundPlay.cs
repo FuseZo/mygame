@@ -44,7 +44,7 @@ namespace HollowChoir.Game
 
         public override string Name => "Underground";
 
-        public override string Help => "WASD: walk     Hold left click: dig with the tool you hold     Right click: place or remove     1-9 or wheel: hand     Tab: bag";
+        public override string Help => PlayText.UndergroundHelp;
 
         /// <summary>สิ่งที่ถืออยู่กำหนดว่าคลิกซ้ายและคลิกขวาทำอะไร หัวข้อ 10 ขั้น E</summary>
         public override string Choices

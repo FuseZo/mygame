@@ -39,7 +39,7 @@ namespace HollowChoir.Game
 
         public override string Name => "Village";
 
-        public override string Help => "WASD: walk     Left click: gather, till, water, harvest     Right click: plant, place, or take back     1-9 or wheel: hand     Tab: bag";
+        public override string Help => PlayText.SurfaceHelp;
 
         /// <summary>เมล็ดในมือคือสิ่งที่คลิกขวาจะปลูก หัวข้อ 10 ขั้น E</summary>
         public override string Choices
