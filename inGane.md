@@ -10,14 +10,14 @@
 
 ## 2. ผลลัพธ์
 
-- ผู้ใช้รายงานว่าผลการทดสอบใน Unity **ใช้ได้**
+- ผู้ใช้ยืนยันว่าผลการทดสอบใน Unity **ใช้ได้** รวมถึง 8 ทิศ, diagonal, opposite-key cancellation, collision/depth และ F2 self-test
+- ผู้ใช้ยืนยันยอมรับ draft N/E/S/W placeholder ไว้ก่อน และเลือกปิด Milestone 1
 - Structural/asset validation ผ่าน: 41 tiles, 18 decals, 10 node sprites และ 48 Elias frames พร้อมตรวจ resource paths, Unity GUIDs, script metadata และ configuration แล้ว
-- จาก `in-game-02-selftest.png`: World ถูกสร้างด้วย **400 cells และ 48 nodes**
-- จาก screenshot เดียวกัน: F2 รายงาน **`SELF-TEST PASS: 0 error(s), 48 nodes`**
-- Screenshot input logging แสดงการรับ input `W`, `D`, `S` และ `A`
+- จาก `in-game-01-map.png`: HUD ปัจจุบันแสดง controls 8 ทิศ และ Console รายงาน **World built: 400 cells, 48 nodes**
+- จาก `in-game-02-selftest.png`: F2 รายงาน **`SELF-TEST PASS: 0 error(s), 48 nodes`**
 - การทดสอบ Unity ในครั้งนี้เป็นการทดสอบของผู้ใช้; agent ไม่ได้รัน Unity Editor ใน sandbox
 
-> หมายเหตุ: screenshot เหล่านี้เป็นหลักฐานจาก play-test ที่แนบมา HUD ในภาพบางส่วนยังเป็นป้าย controls จากเวอร์ชันก่อนการอัปเดต 8 ทิศ จึงใช้เป็นหลักฐานของ map/nodes/self-test/input logging ไม่ใช่หลักฐานว่า HUD ปัจจุบันแสดง controls ใหม่แล้ว
+> หมายเหตุ: ภาพในส่วน 4 เป็น screenshot จาก Play mode ปัจจุบันที่ผู้ใช้แนบ ไม่ใช่ capture ที่ agent รันเอง
 
 ## 3. ระบบที่ทำแล้ว
 
@@ -56,16 +56,12 @@
 
 ## 4. รูปภาพ ingame
 
-### แผนที่และ nodes
+### เกมและ HUD ปัจจุบัน
 
-![Unity play-test — isometric map, trees, rocks and ore](docs/images/in-game-01-map.png)
+![Current Unity Play mode — isometric map, nodes and eight-direction HUD](docs/images/in-game-01-map.png)
 
-### F2 self-test
+### F2 self-test ปัจจุบัน
 
-![Unity Console — SELF-TEST PASS with 0 errors and 48 nodes](docs/images/in-game-02-selftest.png)
+![Current Unity Console — SELF-TEST PASS with 0 errors and 48 nodes](docs/images/in-game-02-selftest.png)
 
-### Input logging
-
-![Unity Console — W, D, S and A input logging](docs/images/in-game-03-input.png)
-
-*Images are Unity play-test captures supplied by the user. They are included as evidence of the tested map, nodes, diagnostics and input logging; the older HUD text visible in some captures is noted above.*
+*Current Play mode captures supplied by the user. The agent did not run Unity Editor in the sandbox.*
