@@ -17,6 +17,8 @@ The engine line in `sundered-crusade-world-and-agent-prompt.md` remains **Unity 
 
 The project is configured for Unity `6000.3.31f1` (Unity 6.3). If your Hub has a different installed 6.3 patch, select that Editor in Hub and update `ProjectSettings/ProjectVersion.txt` to match; the baseline in `tools/create_unity_metadata.py` should be updated as well so regeneration does not restore an older version.
 
+For the Milestone 1 report and in-game screenshots, see [inGane.md](inGane.md).
+
 ## Controls
 
 | Input | Action |
@@ -77,7 +79,7 @@ python3 tools/extract_sprites.py
 python3 tools/create_unity_metadata.py
 ```
 
-**Unity play-testing was not run in this sandbox because no Unity Editor or C# compiler is installed.** The structural/asset validation passed; use the play-test steps above for the runtime check.
+**Unity play-testing was performed by the user; the agent did not run Unity Editor in this sandbox.** The structural/asset validation passed; see [inGane.md](inGane.md) for the user-supplied play-test captures and results.
 
 ## Not done in this step
 
