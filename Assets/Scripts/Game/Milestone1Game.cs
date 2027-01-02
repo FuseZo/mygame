@@ -218,7 +218,7 @@ public sealed class Milestone1Game : MonoBehaviour
             new Rect(24f, 20f, width - 24f, height - 16f),
             $"THE SUNDERED CRUSADE | Milestone 1 steps 1-3\n" +
             $"Seed: {config.seed} | Map: {config.mapSize}x{config.mapSize} | Nodes: {placements.Count}\n" +
-            "W/Up=NW  D/Right=NE  S/Down=SE  A/Left=SW\n" +
+            "W/Up=Up  D/Right=Right  S/Down=Down  A/Left=Left\n" +
             "R=regenerate  F1=verbose logs  F2=self-test\n" +
             playerStatus);
     }
