@@ -75,6 +75,7 @@ def main() -> None:
     print("- All resource paths and Unity GUID references resolve")
     print("- 20x20 map and 64x32 tile configuration confirmed")
     print("- Script metadata and basic C# structure confirmed")
+    print("- Unity 6.3 technical version and package manifest confirmed")
 
 
 if __name__ == "__main__":
