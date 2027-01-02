@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   nodeId: Ore
   kind: 2
-  spawnCount: 8
+  spawnCount: 40
   minDistance: 1.6
   collisionRadius: 0.26
   spriteResources:

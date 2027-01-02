@@ -12,18 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb9233f449f034b1efdd9dc0a3d7e1fe, type: 3}
   m_Name: Milestone1Config
   m_EditorClassIdentifier:
-  mapSize: 20
+  mapSize: 64
   seed: 1348
   noiseScale: 0.14
   noiseDetailMix: 0.18
   grassThreshold: 0.52
   rockThreshold: 0.68
+  wfcAttempts: 12
   tileWidth: 64
   tileHeight: 32
-  placementAttempts: 5000
   nodeMinDistance: 1.6
   spawnClearRadius: 2.5
-  playerSpawn: {x: 9.5, y: 9.5}
+  playerSpawn: {x: 31.5, y: 31.5}
   playerMoveSpeed: 90
   playerCollisionRadius: 0.25
   playerMapMargin: 0.35
@@ -36,3 +36,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 2fe158bb114d310b26154b1157d125d6, type: 2}
   - {fileID: 11400000, guid: dad09cae8f293317ddd5ccafd2ac281a, type: 2}
   - {fileID: 11400000, guid: be14d5b6bc77cab4110e72c403c23b40, type: 2}
+  - {fileID: 11400000, guid: cd51201e40428292272b9f08e3bd3c12, type: 2}

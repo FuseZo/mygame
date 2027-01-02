@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   nodeId: Tree
   kind: 0
-  spawnCount: 24
+  spawnCount: 120
   minDistance: 1.6
   collisionRadius: 0.34
   spriteResources:
