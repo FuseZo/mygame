@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   nodeId: Rock
   kind: 1
-  spawnCount: 16
+  spawnCount: 80
   minDistance: 1.6
   collisionRadius: 0.3
   spriteResources:

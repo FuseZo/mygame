@@ -16,7 +16,7 @@ public sealed class NodePlacement
     }
 }
 
-/// <summary>Owns node occupancy and continuous player collision queries.</summary>
+/// <summary>Owns regular-node and visual-landmark occupancy and continuous player collision queries.</summary>
 public sealed class WorldCollision
 {
     private readonly Milestone1Config config;

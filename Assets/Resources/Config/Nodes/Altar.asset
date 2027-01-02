@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7561dbba17059fc1a4524057c6728030, type: 3}
+  m_Name: Altar
+  m_EditorClassIdentifier:
+  nodeId: Altar
+  kind: 3
+  spawnCount: 1
+  minDistance: 1.6
+  collisionRadius: 0.45
+  spriteResources:
+  - Art/Nodes/altar_placeholder

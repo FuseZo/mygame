@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-/// <summary>Visual node anchored at its grid cell; collision stays in WorldCollision.</summary>
+/// <summary>Visual node or landmark anchored at its grid cell; collision stays in WorldCollision.</summary>
 public sealed class WorldNode : MonoBehaviour
 {
     public NodePlacement Placement { get; private set; }
@@ -14,7 +14,8 @@ public sealed class WorldNode : MonoBehaviour
             throw new ArgumentNullException(nameof(config));
         }
 
-        name = $"Node_{placement.Definition.nodeId}_{placement.Cell.x}_{placement.Cell.y}";
+        string objectKind = placement.Definition.kind == NodeKind.Altar ? "Altar" : "Node";
+        name = $"{objectKind}_{placement.Definition.nodeId}_{placement.Cell.x}_{placement.Cell.y}";
         transform.position = IsoMath.GridToWorld(
             new Vector2(placement.Cell.x, placement.Cell.y), config.tileWidth, config.tileHeight);
         Sprite sprite = ArtLibrary.Get(placement.Definition.GetSpriteResource(placement.SpriteIndex));

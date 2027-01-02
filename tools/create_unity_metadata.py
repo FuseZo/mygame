@@ -167,18 +167,18 @@ def make_config() -> None:
     relative = "Assets/Resources/Config/Milestone1Config.asset"
     lines = asset_header("Assets/Scripts/Core/Milestone1Config.cs", "Milestone1Config")
     lines += [
-        "  mapSize: 20",
+        "  mapSize: 64",
         "  seed: 1348",
         "  noiseScale: 0.14",
         "  noiseDetailMix: 0.18",
         "  grassThreshold: 0.52",
         "  rockThreshold: 0.68",
+        "  wfcAttempts: 12",
         "  tileWidth: 64",
         "  tileHeight: 32",
-        "  placementAttempts: 5000",
         "  nodeMinDistance: 1.6",
         "  spawnClearRadius: 2.5",
-        "  playerSpawn: {x: 9.5, y: 9.5}",
+        "  playerSpawn: {x: 31.5, y: 31.5}",
         "  playerMoveSpeed: 90",
         "  playerCollisionRadius: 0.25",
         "  playerMapMargin: 0.35",
@@ -189,7 +189,7 @@ def make_config() -> None:
         f"  terrainPalette: {asset_ref('Assets/Resources/Config/TerrainPalette.asset')}",
         "  nodeDefinitions:",
     ]
-    for name in ("Tree", "Rock", "Ore"):
+    for name in ("Tree", "Rock", "Ore", "Altar"):
         lines.append(f"  - {asset_ref(f'Assets/Resources/Config/Nodes/{name}.asset')}")
     write_asset(relative, lines)
 
@@ -268,7 +268,7 @@ def make_scene() -> None:
         "  m_PrefabAsset: {fileID: 0}",
         f"  m_GameObject: {{fileID: {camera_object}}}",
         "  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}",
-        "  m_LocalPosition: {x: 0, y: -304, z: -1000}",
+        "  m_LocalPosition: {x: 0, y: -1008, z: -1000}",
         "  m_LocalScale: {x: 1, y: 1, z: 1}",
         "  m_Children: []",
         "  m_Father: {fileID: 0}",
@@ -382,9 +382,10 @@ TagManager:
 
 def main() -> None:
     make_palette()
-    make_node("Tree", 0, 24, 0.34, ["Art/Nodes/tree_00", "Art/Nodes/tree_01", "Art/Nodes/tree_02"])
-    make_node("Rock", 1, 16, 0.30, ["Art/Nodes/rock_00", "Art/Nodes/rock_01", "Art/Nodes/rock_02"])
-    make_node("Ore", 2, 8, 0.26, ["Art/Nodes/ore_amber", "Art/Nodes/ore_blue"])
+    make_node("Tree", 0, 120, 0.34, ["Art/Nodes/tree_00", "Art/Nodes/tree_01", "Art/Nodes/tree_02"])
+    make_node("Rock", 1, 80, 0.30, ["Art/Nodes/rock_00", "Art/Nodes/rock_01", "Art/Nodes/rock_02"])
+    make_node("Ore", 2, 40, 0.26, ["Art/Nodes/ore_amber", "Art/Nodes/ore_blue"])
+    make_node("Altar", 3, 1, 0.45, ["Art/Nodes/altar_placeholder"])
     make_config()
     make_scene()
     make_project_settings()

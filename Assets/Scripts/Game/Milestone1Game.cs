@@ -2,15 +2,18 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Composition root for Milestone 1 steps 1-3 only.</summary>
+/// <summary>Composition root for the playable Milestone 1 world.</summary>
 public sealed class Milestone1Game : MonoBehaviour
 {
     [SerializeField] private Milestone1Config config;
     private GameObject worldRoot;
     private PlayerMovement player;
     private WorldCollision collision;
+    private Camera worldCamera;
     private TerrainCell[] cells = new TerrainCell[0];
     private List<NodePlacement> placements = new List<NodePlacement>();
+    private int regularNodeCount;
+    private int altarCount;
 
     private static readonly KeyCode[] TrackedKeys =
     {
@@ -64,6 +67,11 @@ public sealed class Milestone1Game : MonoBehaviour
         }
     }
 
+    private void LateUpdate()
+    {
+        FollowPlayerCamera();
+    }
+
     public void BuildWorld()
     {
         if (config == null)
@@ -79,6 +87,8 @@ public sealed class Milestone1Game : MonoBehaviour
 
         player = null;
         placements = new List<NodePlacement>();
+        regularNodeCount = 0;
+        altarCount = 0;
         cells = new TerrainCell[0];
         worldRoot = new GameObject("Milestone1World");
         collision = new WorldCollision(config);
@@ -93,9 +103,18 @@ public sealed class Milestone1Game : MonoBehaviour
             mapRenderer.Initialize(config, cells);
 
             var placer = new NodePlacer(config, collision);
-            placements = placer.Generate();
+            placements = placer.Generate(cells);
             foreach (NodePlacement placement in placements)
             {
+                if (placement.Definition.kind == NodeKind.Altar)
+                {
+                    altarCount++;
+                }
+                else
+                {
+                    regularNodeCount++;
+                }
+
                 var nodeObject = new GameObject("Node");
                 nodeObject.transform.SetParent(worldRoot.transform, false);
                 nodeObject.AddComponent<WorldNode>().Initialize(placement, config);
@@ -106,7 +125,9 @@ public sealed class Milestone1Game : MonoBehaviour
             player = playerObject.AddComponent<PlayerMovement>();
             player.Initialize(config, collision);
             EnsureCamera();
-            GameLogger.Info($"World built: {cells.Length} cells, {placements.Count} nodes");
+            FollowPlayerCamera();
+            GameLogger.Info(
+                $"World built: {cells.Length} cells, {regularNodeCount} nodes, {altarCount} altar");
         }
         catch (Exception exception)
         {
@@ -124,15 +145,30 @@ public sealed class Milestone1Game : MonoBehaviour
             camera = cameraObject.AddComponent<Camera>();
         }
 
+        worldCamera = camera;
         camera.orthographic = true;
         camera.orthographicSize = config.cameraOrthographicSize;
         camera.clearFlags = CameraClearFlags.SolidColor;
         camera.backgroundColor = new Color(0.055f, 0.06f, 0.07f, 1f);
-        float center = (config.mapSize - 1) * 0.5f;
-        Vector2 worldCenter = IsoMath.GridToWorld(
-            new Vector2(center, center), config.tileWidth, config.tileHeight);
-        camera.transform.position = new Vector3(worldCenter.x, worldCenter.y, -1000f);
         camera.transform.rotation = Quaternion.identity;
+
+        Vector2 initialPosition = player != null
+            ? new Vector2(player.transform.position.x, player.transform.position.y)
+            : IsoMath.GridToWorld(config.playerSpawn, config.tileWidth, config.tileHeight);
+        camera.transform.position = new Vector3(initialPosition.x, initialPosition.y, -1000f);
+    }
+
+    private void FollowPlayerCamera()
+    {
+        if (player == null || worldCamera == null)
+        {
+            return;
+        }
+
+        Vector3 position = worldCamera.transform.position;
+        position.x = player.transform.position.x;
+        position.y = player.transform.position.y;
+        worldCamera.transform.position = position;
     }
 
     private static void LogInput()
@@ -152,6 +188,7 @@ public sealed class Milestone1Game : MonoBehaviour
 
     private void RunDiagnostics()
     {
+        FollowPlayerCamera();
         int errors = 0;
         if (cells.Length != config.mapSize * config.mapSize)
         {
@@ -177,6 +214,7 @@ public sealed class Milestone1Game : MonoBehaviour
                 GameLogger.Error("Self-test: player spawn is blocked");
             }
 
+            errors += ValidatePlacementCounts();
             for (int i = 0; i < collision.Nodes.Count; i++)
             {
                 NodePlacement node = collision.Nodes[i];
@@ -185,6 +223,12 @@ public sealed class Milestone1Game : MonoBehaviour
                 {
                     errors++;
                     GameLogger.Error($"Self-test: node outside map: {node.Cell}");
+                }
+
+                if (!collision.IsCellOccupied(node.Cell))
+                {
+                    errors++;
+                    GameLogger.Error($"Self-test: object is not registered for collision: {node.Cell}");
                 }
 
                 for (int j = i + 1; j < collision.Nodes.Count; j++)
@@ -199,13 +243,75 @@ public sealed class Milestone1Game : MonoBehaviour
                     if (distance < required)
                     {
                         errors++;
-                        GameLogger.Error($"Self-test: nodes too close: {node.Cell} and {other.Cell}");
+                        GameLogger.Error($"Self-test: objects too close: {node.Cell} and {other.Cell}");
                     }
                 }
             }
         }
 
-        GameLogger.Info($"SELF-TEST {(errors == 0 ? "PASS" : "FAIL")}: {errors} error(s), {placements.Count} nodes");
+        if (worldCamera == null || player == null)
+        {
+            errors++;
+            GameLogger.Error("Self-test: follow camera or player was not initialized");
+        }
+        else
+        {
+            float cameraX = Mathf.Abs(worldCamera.transform.position.x - player.transform.position.x);
+            float cameraY = Mathf.Abs(worldCamera.transform.position.y - player.transform.position.y);
+            if (cameraX > 0.01f || cameraY > 0.01f)
+            {
+                errors++;
+                GameLogger.Error("Self-test: camera is not following the player");
+            }
+        }
+
+        GameLogger.Info(
+            $"SELF-TEST {(errors == 0 ? "PASS" : "FAIL")}: {errors} error(s), " +
+            $"{regularNodeCount} nodes, {altarCount} altar");
+    }
+
+    private int ValidatePlacementCounts()
+    {
+        int errors = 0;
+        var expected = new int[4];
+        if (config.nodeDefinitions != null)
+        {
+            foreach (NodeDefinition definition in config.nodeDefinitions)
+            {
+                if (definition != null && (int)definition.kind >= 0 && (int)definition.kind < expected.Length)
+                {
+                    expected[(int)definition.kind] = definition.spawnCount;
+                }
+            }
+        }
+
+        var actual = new int[4];
+        foreach (NodePlacement placement in placements)
+        {
+            int kind = (int)placement.Definition.kind;
+            if (kind >= 0 && kind < actual.Length)
+            {
+                actual[kind]++;
+            }
+        }
+
+        for (int kind = 0; kind < expected.Length; kind++)
+        {
+            if (actual[kind] != expected[kind])
+            {
+                errors++;
+                GameLogger.Error(
+                    $"Self-test: {(NodeKind)kind} count expected {expected[kind]}, found {actual[kind]}");
+            }
+        }
+
+        if (actual[(int)NodeKind.Altar] != 1)
+        {
+            errors++;
+            GameLogger.Error("Self-test: expected exactly one visual altar landmark");
+        }
+
+        return errors;
     }
 
     private static bool ValidatePlayerDirections()
@@ -274,15 +380,16 @@ public sealed class Milestone1Game : MonoBehaviour
         }
 
         const float width = 560f;
-        const float height = 174f;
+        const float height = 194f;
         GUI.Box(new Rect(12f, 12f, width, height), GUIContent.none);
         string playerStatus = player == null
             ? "Building world..."
             : $"Player grid: {player.GridPosition:F2} | Facing: {player.CurrentDirection}";
         GUI.Label(
             new Rect(24f, 20f, width - 24f, height - 16f),
-            $"THE SUNDERED CRUSADE | Milestone 1 steps 1-3\n" +
-            $"Seed: {config.seed} | Map: {config.mapSize}x{config.mapSize} | Nodes: {placements.Count}\n" +
+            $"THE SUNDERED CRUSADE | Perlin + WFC\n" +
+            $"Seed: {config.seed} | Map: {config.mapSize}x{config.mapSize} | " +
+            $"Nodes: {regularNodeCount} | Altar: {altarCount}\n" +
             "W/Up=Up  D/Right=Right  S/Down=Down  A/Left=Left\n" +
             "Hold pairs for diagonals; A+D and W+S cancel\n" +
             "R=regenerate  F1=verbose logs  F2=self-test\n" +

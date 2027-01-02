@@ -5,7 +5,10 @@ public enum NodeKind
 {
     Tree = 0,
     Rock = 1,
-    Ore = 2
+    Ore = 2,
+    // Altar is a visual/collision landmark only. It deliberately has no
+    // fuel, refill, gathering, or other gameplay state.
+    Altar = 3
 }
 
 [CreateAssetMenu(menuName = "Sundered Crusade/Node Definition")]

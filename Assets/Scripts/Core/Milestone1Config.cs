@@ -4,20 +4,20 @@ using UnityEngine;
 public sealed class Milestone1Config : ScriptableObject
 {
     [Header("Map")]
-    [Min(3)] public int mapSize = 20;
+    [Min(3)] public int mapSize = 64;
     public int seed = 1348;
     [Range(0.01f, 1f)] public float noiseScale = 0.14f;
     [Range(0f, 1f)] public float noiseDetailMix = 0.18f;
     [Range(0f, 1f)] public float grassThreshold = 0.52f;
     [Range(0f, 1f)] public float rockThreshold = 0.68f;
+    [Min(1)] public int wfcAttempts = 12;
     [Min(8)] public int tileWidth = 64;
     [Min(8)] public int tileHeight = 32;
 
     [Header("Node placement")]
-    [Min(1)] public int placementAttempts = 5000;
     [Min(0f)] public float nodeMinDistance = 1.6f;
     [Min(0f)] public float spawnClearRadius = 2.5f;
-    public Vector2 playerSpawn = new Vector2(9.5f, 9.5f);
+    public Vector2 playerSpawn = new Vector2(31.5f, 31.5f);
 
     [Header("Player")]
     [Min(0.1f)] public float playerMoveSpeed = 90f;

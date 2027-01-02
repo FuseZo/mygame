@@ -1,35 +1,48 @@
-# The Sundered Crusade — Milestone 1 In-game Report
+# The Sundered Crusade — In-game Report
 
 ## 1. คำอธิบาย
 
-**The Sundered Crusade — Milestone 1, steps 1–3** เป็น playable prototype แบบ 2D pixel isometric ที่พัฒนาด้วย **Unity 6.3 / C#** โปรเจกต์ปัจจุบันระบุ Editor version `6000.3.31f1`
+**The Sundered Crusade** เป็น playable prototype แบบ 2D pixel isometric ที่พัฒนาด้วย **Unity 6.3 / C#** โปรเจกต์ปัจจุบันระบุ Editor version `6000.3.31f1`
 
-เป้าหมายของ Milestone 1 คือสร้างแผนที่ Ashlands ขนาด 20×20 จาก seed, วาง trees/rocks/ore อย่าง deterministic, จัดการ collision และ isometric depth sorting รวมถึงให้ Elias เคลื่อนที่และแสดง animation ได้ตามทิศทางบนหน้าจอ
+Milestone 1 baseline ได้ปิดงานและผู้ใช้ยอมรับ draft cardinal art ไว้ก่อนแล้ว การอัปเดตปัจจุบันแทนที่ world generation เดิมด้วย **Perlin + Wave Function Collapse (WFC)**:
 
-ขอบเขตที่ยังไม่ได้ทำใน Milestone 1: darkness/lantern fuel, gathering/respawning, inventory, combat, NPCs และ house/village gameplay
+- แผนที่ deterministic **64×64** และ seed ที่ปรับได้
+- Perlin สร้าง terrain/layout weights ส่วน WFC สร้างการ collapse, adjacency propagation และ world layout/POI
+- **120 trees + 80 rocks + 40 ore = 240 regular nodes** พร้อม **หนึ่ง altar/landmark**
+- Altar เป็น sprite, collision และ isometric depth sorting เท่านั้น **ไม่มี fuel หรือ refill mechanic**
+- Camera ติดตาม Elias และยังคงการเคลื่อนที่พร้อมกัน 8 ทิศ relative กับหน้าจอ รวมถึง opposite-key cancellation
+
+ขอบเขตที่ยังไม่ได้ทำ: darkness/lantern fuel, gathering/respawning, inventory, combat, NPCs และ house/village gameplay
 
 ## 2. ผลลัพธ์
 
-- ผู้ใช้ยืนยันว่าผลการทดสอบใน Unity **ใช้ได้** รวมถึง 8 ทิศ, diagonal, opposite-key cancellation, collision/depth และ F2 self-test
-- ผู้ใช้ยืนยันยอมรับ draft N/E/S/W placeholder ไว้ก่อน และเลือกปิด Milestone 1
-- Structural/asset validation ผ่าน: 41 tiles, 18 decals, 10 node sprites และ 48 Elias frames พร้อมตรวจ resource paths, Unity GUIDs, script metadata และ configuration แล้ว
-- จาก `in-game-01-map.png`: HUD ปัจจุบันแสดง controls 8 ทิศ และ Console รายงาน **World built: 400 cells, 48 nodes**
-- จาก `in-game-02-selftest.png`: F2 รายงาน **`SELF-TEST PASS: 0 error(s), 48 nodes`**
-- การทดสอบ Unity ในครั้งนี้เป็นการทดสอบของผู้ใช้; agent ไม่ได้รัน Unity Editor ใน sandbox
+- โค้ด generation, layout, altar definition, draft altar sprite, camera follow และ diagnostics ถูกเพิ่มใน workspace แล้ว
+- `python3 tools/validate_project.py` ผ่าน: 41 tiles, 18 decals, 11 node/landmark sprites (10 existing node sprites + 1 altar draft), 48 Elias frames และ resource/GUID checks
+- การตรวจสอบ config ยืนยัน **64×64**, spawn `(31.5, 31.5)`, **120/80/40 regular nodes + 1 altar** และ tile size 64×32
+- Python compilation, C# tree-sitter parsing และ `git diff --check` ผ่านในการตรวจครั้งนี้
+- การทดสอบ Unity Compile/Play mode ยังไม่ได้รันใน sandbox; ข้อผิดพลาด local package resolution `com.unity.modules.sprite@1.0.0 cannot be found` ยังคง unresolved
+- จากการทดสอบของผู้ใช้ก่อนหน้า: ระบบ 8 ทิศ, diagonal, opposite-key cancellation, collision/depth และ F2 self-test ของ baseline ใช้ได้ และผู้ใช้ยอมรับ draft N/E/S/W placeholder ไว้ก่อน
 
-> หมายเหตุ: ภาพในส่วน 4 เป็น screenshot จาก Play mode ปัจจุบันที่ผู้ใช้แนบ ไม่ใช่ capture ที่ agent รันเอง
+> ผลการตรวจ structural/parser ไม่ใช่การยืนยันว่า WFC ทำงานใน Unity Play mode แล้ว การทดสอบจริงยังต้องทำใน Unity Editor
 
 ## 3. ระบบที่ทำแล้ว
 
-### แผนที่และ nodes
+### Perlin + WFC terrain
 
-- Seeded 20×20 isometric map ด้วย Perlin-noise regions, terrain transitions และ decals
-- การ regeneration ด้วยปุ่ม `R` ใช้ seed เดิมทำให้ได้ layout เดิม
-- Trees, rocks และ ore วางด้วย deterministic Poisson-disk sampling
-- Default node data: 24 trees + 16 rocks + 8 ore = **48 nodes**
-- Continuous player collision, map boundaries และ isometric depth sorting
+- `MapGenerator` ใช้ seeded `Mathf.PerlinNoise` เพื่อคำนวณ weight ของ Ash/Grass/Rock ไม่กำหนด terrain โดยตรงจาก threshold เดิม
+- `WfcSolver` ทำให้ cell เป็น singleton, propagates compatibility masks และเลือก observation แบบ deterministic
+- มี deterministic retry และ relaxed-adjacency fallback สำหรับ terrain attempt ที่ขัดแยงกัน
+- Terrain transitions, variants และ decals ยังคงใช้ art และ seeded rendering เดิม
 
-### การเคลื่อนที่และการควบคุม
+### WFC layout, nodes และ altar
+
+- `NodePlacer` ใช้ WFC symbols สำหรับ Open/Tree/Rock/Ore/Altar และใช้ terrain + Perlin weights เป็นแรงโน้มถ่วงของ layout
+- Exact quotas ถูกบังคับก่อน register collision: **120 Tree, 80 Rock, 40 Ore**, และ **1 Altar**
+- Poisson-disk-style exclusion zones รักษาระยะระหว่าง objects และกันพื้นที่ spawn/border
+- Altar มี `Altar.asset`, draft sprite `Art/Nodes/altar_placeholder.png` และใช้ `WorldNode`/`WorldCollision` เดิมสำหรับ sprite anchoring, collision และ depth sorting
+- ไม่มีระบบ fuel/refill ถูกผูกกับ altar
+
+### การเคลื่อนที่ กล้อง และ diagnostics
 
 | Input | การทำงาน |
 | --- | --- |
@@ -45,23 +58,18 @@
 
 - รองรับ simultaneous input และ arrow-key aliases
 - Normalize world vector เพื่อให้ diagonal movement มีความเร็วเท่ากับ cardinal movement
-- HUD แสดง seed, map size, node count, player grid และ current facing direction
-
-### Elias sprites และ diagnostics
-
-- Elias มี **8 logical direction sets / 48 frames** ที่ขนาด 48×64
-- สี่ supplied sets ใช้สำหรับ diagonal directions; N/E/S/W ใช้ draft placeholder frames ที่มี magenta corner tag และ palette flag `placeholder: 1`
-- Point filtering และ mipmaps disabled
-- `F1` Toggle verbose logging; `F2` Run diagnostics/self-test
+- Orthographic camera following ถูกเรียกใน `LateUpdate`
+- HUD แสดง seed, map size, regular-node count, altar count, player grid และ current facing direction
+- `F1` Toggle verbose logging; `F2` ตรวจ cell count, directions, spawn, exact counts, bounds, spacing, collision registration และ camera follow
 
 ## 4. รูปภาพ ingame
 
-### เกมและ HUD ปัจจุบัน
+### Historical Unity Play mode capture — Milestone 1 baseline
 
-![Current Unity Play mode — isometric map, nodes and eight-direction HUD](docs/images/in-game-01-map.png)
+![Historical Unity Play mode — 20×20 baseline map, nodes and eight-direction HUD](docs/images/in-game-01-map.png)
 
-### F2 self-test ปัจจุบัน
+### Historical F2 self-test capture — Milestone 1 baseline
 
-![Current Unity Console — SELF-TEST PASS with 0 errors and 48 nodes](docs/images/in-game-02-selftest.png)
+![Historical Unity Console — baseline SELF-TEST PASS with 48 nodes](docs/images/in-game-02-selftest.png)
 
-*Current Play mode captures supplied by the user. The agent did not run Unity Editor in the sandbox.*
+*ภาพทั้งสองเป็น actual Play mode captures ที่ผู้ใช้แนบจาก baseline 20×20/48 nodes ไม่ใช่ capture ของ WFC update ใหม่ Agent ไม่ได้รัน Unity Editor ใน sandbox และยังไม่มี new WFC Play mode screenshot*
