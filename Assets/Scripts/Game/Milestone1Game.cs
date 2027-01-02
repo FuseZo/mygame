@@ -159,6 +159,11 @@ public sealed class Milestone1Game : MonoBehaviour
             GameLogger.Error($"Self-test: expected {config.mapSize * config.mapSize} cells, found {cells.Length}");
         }
 
+        if (!ValidatePlayerDirections())
+        {
+            errors++;
+        }
+
         if (collision == null || player == null)
         {
             errors++;
@@ -203,6 +208,64 @@ public sealed class Milestone1Game : MonoBehaviour
         GameLogger.Info($"SELF-TEST {(errors == 0 ? "PASS" : "FAIL")}: {errors} error(s), {placements.Count} nodes");
     }
 
+    private static bool ValidatePlayerDirections()
+    {
+        // Each row is up, right, down, left. Keep this table beside the
+        // screen-direction contract so a future input edit cannot silently
+        // turn a diagonal into a cardinal movement.
+        bool[][] inputs =
+        {
+            new[] { true, false, false, false },  // W: North
+            new[] { true, true, false, false },   // W+D: NorthEast
+            new[] { false, true, false, false },  // D: East
+            new[] { false, true, true, false },   // S+D: SouthEast
+            new[] { false, false, true, false },  // S: South
+            new[] { false, false, true, true },   // S+A: SouthWest
+            new[] { false, false, false, true },  // A: West
+            new[] { true, false, false, true },   // W+A: NorthWest
+        };
+        Vector2Int[] expected =
+        {
+            new Vector2Int(-1, -1),
+            new Vector2Int(0, -1),
+            new Vector2Int(1, -1),
+            new Vector2Int(1, 0),
+            new Vector2Int(1, 1),
+            new Vector2Int(0, 1),
+            new Vector2Int(-1, 1),
+            new Vector2Int(-1, 0),
+        };
+        string[] names =
+        {
+            "North", "NorthEast", "East", "SouthEast",
+            "South", "SouthWest", "West", "NorthWest",
+        };
+
+        for (int index = 0; index < inputs.Length; index++)
+        {
+            bool[] input = inputs[index];
+            Vector2Int actual = PlayerMovement.DirectionFromScreen(
+                input[0], input[1], input[2], input[3]);
+            if (actual != expected[index] ||
+                PlayerMovement.DirectionName(expected[index]) != names[index])
+            {
+                GameLogger.Error(
+                    $"Self-test: direction case {index} expected {expected[index]}/{names[index]}, found {actual}");
+                return false;
+            }
+        }
+
+        if (PlayerMovement.DirectionFromScreen(true, false, true, false) != Vector2Int.zero ||
+            PlayerMovement.DirectionFromScreen(false, true, false, true) != Vector2Int.zero ||
+            PlayerMovement.DirectionFromScreen(true, true, true, true) != Vector2Int.zero)
+        {
+            GameLogger.Error("Self-test: opposite direction keys must cancel");
+            return false;
+        }
+
+        return true;
+    }
+
     private void OnGUI()
     {
         if (config == null)
@@ -210,15 +273,18 @@ public sealed class Milestone1Game : MonoBehaviour
             return;
         }
 
-        const float width = 470f;
-        const float height = 154f;
+        const float width = 560f;
+        const float height = 174f;
         GUI.Box(new Rect(12f, 12f, width, height), GUIContent.none);
-        string playerStatus = player == null ? "Building world..." : $"Player grid: {player.GridPosition:F2}";
+        string playerStatus = player == null
+            ? "Building world..."
+            : $"Player grid: {player.GridPosition:F2} | Facing: {player.CurrentDirection}";
         GUI.Label(
             new Rect(24f, 20f, width - 24f, height - 16f),
             $"THE SUNDERED CRUSADE | Milestone 1 steps 1-3\n" +
             $"Seed: {config.seed} | Map: {config.mapSize}x{config.mapSize} | Nodes: {placements.Count}\n" +
             "W/Up=Up  D/Right=Right  S/Down=Down  A/Left=Left\n" +
+            "Hold pairs for diagonals; A+D and W+S cancel\n" +
             "R=regenerate  F1=verbose logs  F2=self-test\n" +
             playerStatus);
     }

@@ -90,6 +90,7 @@ MonoBehaviour:
     - Art/Elias/elias_0_3
     - Art/Elias/elias_0_4
     - Art/Elias/elias_0_5
+    placeholder: 0
   - direction: NorthEast
     idleResource: Art/Elias/elias_1_0
     walkResources:
@@ -98,6 +99,7 @@ MonoBehaviour:
     - Art/Elias/elias_1_3
     - Art/Elias/elias_1_4
     - Art/Elias/elias_1_5
+    placeholder: 0
   - direction: SouthWest
     idleResource: Art/Elias/elias_2_0
     walkResources:
@@ -106,6 +108,7 @@ MonoBehaviour:
     - Art/Elias/elias_2_3
     - Art/Elias/elias_2_4
     - Art/Elias/elias_2_5
+    placeholder: 0
   - direction: SouthEast
     idleResource: Art/Elias/elias_3_0
     walkResources:
@@ -114,3 +117,40 @@ MonoBehaviour:
     - Art/Elias/elias_3_3
     - Art/Elias/elias_3_4
     - Art/Elias/elias_3_5
+    placeholder: 0
+  - direction: North
+    idleResource: Art/Elias/elias_north_placeholder_0
+    walkResources:
+    - Art/Elias/elias_north_placeholder_1
+    - Art/Elias/elias_north_placeholder_2
+    - Art/Elias/elias_north_placeholder_3
+    - Art/Elias/elias_north_placeholder_4
+    - Art/Elias/elias_north_placeholder_5
+    placeholder: 1
+  - direction: East
+    idleResource: Art/Elias/elias_east_placeholder_0
+    walkResources:
+    - Art/Elias/elias_east_placeholder_1
+    - Art/Elias/elias_east_placeholder_2
+    - Art/Elias/elias_east_placeholder_3
+    - Art/Elias/elias_east_placeholder_4
+    - Art/Elias/elias_east_placeholder_5
+    placeholder: 1
+  - direction: South
+    idleResource: Art/Elias/elias_south_placeholder_0
+    walkResources:
+    - Art/Elias/elias_south_placeholder_1
+    - Art/Elias/elias_south_placeholder_2
+    - Art/Elias/elias_south_placeholder_3
+    - Art/Elias/elias_south_placeholder_4
+    - Art/Elias/elias_south_placeholder_5
+    placeholder: 1
+  - direction: West
+    idleResource: Art/Elias/elias_west_placeholder_0
+    walkResources:
+    - Art/Elias/elias_west_placeholder_1
+    - Art/Elias/elias_west_placeholder_2
+    - Art/Elias/elias_west_placeholder_3
+    - Art/Elias/elias_west_placeholder_4
+    - Art/Elias/elias_west_placeholder_5
+    placeholder: 1

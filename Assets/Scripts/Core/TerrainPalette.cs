@@ -14,6 +14,7 @@ public sealed class EliasDirectionSet
     public string direction;
     public string idleResource;
     public string[] walkResources = new string[0];
+    public bool placeholder;
 }
 
 [CreateAssetMenu(menuName = "Sundered Crusade/Terrain Palette")]
@@ -98,6 +99,24 @@ public sealed class TerrainPalette : ScriptableObject
         }
 
         return eliasDirections[index];
+    }
+
+    public EliasDirectionSet GetEliasDirection(string direction)
+    {
+        if (eliasDirections != null)
+        {
+            foreach (EliasDirectionSet directionSet in eliasDirections)
+            {
+                if (directionSet != null &&
+                    string.Equals(directionSet.direction, direction, StringComparison.Ordinal))
+                {
+                    return directionSet;
+                }
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(
+            nameof(direction), direction, $"Missing Elias direction {direction}");
     }
 
     private static string Select(string[] resources, int variant, string label)

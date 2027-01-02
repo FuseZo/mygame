@@ -4,7 +4,7 @@ A small Unity 6.3 LTS / C# playable prototype for:
 
 1. a seeded 20×20 isometric map with Perlin-noise regions, transitions, and decals;
 2. data-driven trees, rocks, and ore placed with deterministic Poisson-disk sampling and isometric depth sorting;
-3. four-direction player movement with continuous collision and supplied Elias sprites.
+3. eight-direction simultaneous player movement with continuous collision and Elias sprites.
 
 The engine line in `sundered-crusade-world-and-agent-prompt.md` remains **Unity 6.3 LTS, C#**, matching this project. Tiles are 64×32 logical top faces; Elias frames are 48×64.
 
@@ -25,13 +25,20 @@ If your Hub offers a newer 6.3 patch, use that LTS patch. `ProjectSettings/Proje
 | `D` / Right | Move right on screen |
 | `S` / Down | Move down on screen |
 | `A` / Left | Move left on screen |
+| `W` + `A` | Move up-left on screen |
+| `W` + `D` | Move up-right on screen |
+| `S` + `A` | Move down-left on screen |
+| `S` + `D` | Move down-right on screen |
+| `A` + `D` or `W` + `S` | Cancel; do not move |
 | `R` | Regenerate the world with the configured seed |
 | `F1` | Toggle verbose input/system logging |
 | `F2` | Run world diagnostics and write the result to the Console |
 
-Movement is screen-relative. On the isometric grid, these inputs follow diagonal grid axes so Elias moves straight up, right, down, or left on screen.
+Movement is screen-relative and supports all eight directions when keys are held together. The input layer converts the screen direction to the corresponding isometric grid direction, then normalizes the world vector so diagonal movement has the same speed as cardinal movement. Arrow keys work as aliases for WASD.
 
-The on-screen panel repeats the controls and shows the seed, map size, node count, and player grid position.
+The eight Elias sets are **North, NorthEast, East, SouthEast, South, SouthWest, West, NorthWest**. The diagonal mapping is `W+A` → NorthWest (supplied column 0), `W+D` → NorthEast (column 1), `S+A` → SouthWest (column 2), and `S+D` → SouthEast (column 3). North, East, South, and West currently use clearly tagged draft placeholder frames; their magenta corner tag and the palette's `placeholder: 1` flag identify them as temporary art.
+
+The on-screen panel repeats the controls and shows the seed, map size, node count, player grid position, and current facing direction.
 
 ## Test it
 
@@ -49,9 +56,10 @@ The on-screen panel repeats the controls and shows the seed, map size, node coun
 
 ### Step 3 — movement and collision
 
-- Try each WASD/arrow direction and confirm both movement and the corresponding supplied Elias direction/animation.
+- Try each WASD/arrow direction and all four paired-key diagonals; confirm both movement and the corresponding Elias direction/animation.
+- Hold `A+D` and `W+S` and confirm that Elias stops; opposite keys must not be interpreted as diagonal movement.
 - Walk into a tree, rock, ore node, and the map boundary; Elias should stop rather than pass through it.
-- Press `F1` if verbose logging is off, then `F2`. The Console should report `SELF-TEST PASS`, including the cell count, spawn check, node bounds, and node spacing checks.
+- Press `F1` if verbose logging is off, then `F2`. The Console should report `SELF-TEST PASS`, including the cell count, eight-direction mapping, opposite-key cancellation, spawn check, node bounds, and node spacing checks.
 
 ## Validation performed here
 
@@ -59,10 +67,10 @@ The following dependency-free checks can be rerun with Python 3:
 
 ```bash
 python3 tools/validate_project.py
-python3 -m py_compile tools/extract_sprites.py tools/create_unity_metadata.py
+python3 -m py_compile tools/extract_sprites.py tools/create_unity_metadata.py tools/generate_elias_placeholders.py tools/validate_project.py
 ```
 
-They check sprite dimensions/counts, resource paths, Unity GUID references, script metadata, and basic C# structure. The supplied PNGs can be regenerated with ImageMagick using:
+They check sprite dimensions/counts, resource paths, Unity GUID references, script metadata, and basic C# structure. The supplied PNGs and draft placeholders can be regenerated using:
 
 ```bash
 python3 tools/extract_sprites.py
@@ -81,6 +89,7 @@ python3 tools/create_unity_metadata.py
 ## Art and data notes
 
 - The original supplied sheets are unchanged. `tools/extract_sprites.py` keys out only their known opaque preview backgrounds and uses point resizing; no external artwork is used.
+- The same extraction command also runs `tools/generate_elias_placeholders.py` to create 24 original, clearly tagged draft cardinal frames. The supplied 24 Elias frames remain intact for the diagonal sets, giving 48 frames across eight logical directions.
 - Generated resources live under `Assets/Resources/Art` and use point filtering with mipmaps disabled.
 - Map generation, rendering, node placement, collision, and player movement are separate classes.
 - Seed, map, placement, movement, camera, decal, and logging tuning live in `Milestone1Config.asset`; node counts, spacing, collision radii, and sprite variants live in the node Definition assets.

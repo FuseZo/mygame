@@ -58,7 +58,7 @@ MILESTONE 1 (build in this order, stop after each step)
    decals. Seed is configurable.
 2. Trees, rocks and ore placed with Poisson disk sampling.
    Correct isometric depth sorting.
-3. Player movement in 4 isometric directions, with collision.
+3. Player movement in 8 screen-relative directions (WASD/arrows and paired diagonals), with collision.
 4. Darkness and lantern light. Fuel drains, radius shrinks,
    refill at the altar.
 5. White outline on nodes in range. Gather, leave stump or rubble,
@@ -79,8 +79,9 @@ LOGGING (required)
 - Provide a switch to turn verbose logs off.
 
 ART
-Use only the supplied sprites. Use clearly marked placeholders for
-missing ones. Point filtering, no smoothing.
+Use the supplied sprites as base art. Clearly marked placeholders or
+original draft sprites may be generated for missing directions. Point
+filtering, no smoothing.
 
 REPORTING
 After each step: what was built, how to test it, what is not done.
