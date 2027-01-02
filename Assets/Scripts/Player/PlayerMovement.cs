@@ -6,7 +6,7 @@ public sealed class PlayerMovement : MonoBehaviour
 {
     private Milestone1Config config;
     private WorldCollision collision;
-    private SpriteRenderer renderer;
+    private SpriteRenderer spriteRenderer;
     private EliasDirectionSet directionSet;
     private int directionIndex = 2;
     private int walkFrame;
@@ -32,8 +32,8 @@ public sealed class PlayerMovement : MonoBehaviour
             config.playerSpawn, config.tileWidth, config.tileHeight);
         var visual = new GameObject("EliasSprite");
         visual.transform.SetParent(transform, false);
-        renderer = visual.AddComponent<SpriteRenderer>();
-        renderer.sortingLayerName = "World";
+        spriteRenderer = visual.AddComponent<SpriteRenderer>();
+        spriteRenderer.sortingLayerName = "World";
         SetDirection(2); // SouthWest: the supplied walking direction.
         UpdateAnimation(false);
         UpdateDepth();
@@ -42,7 +42,7 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
-        if (config == null || collision == null || renderer == null)
+        if (config == null || collision == null || spriteRenderer == null)
         {
             return;
         }
@@ -157,7 +157,7 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private void UpdateAnimation(bool moving)
     {
-        if (directionSet == null || renderer == null)
+        if (directionSet == null || spriteRenderer == null)
         {
             return;
         }
@@ -166,7 +166,7 @@ public sealed class PlayerMovement : MonoBehaviour
         {
             walkFrame = 0;
             frameClock = 0f;
-            renderer.sprite = ArtLibrary.Get(directionSet.idleResource);
+            spriteRenderer.sprite = ArtLibrary.Get(directionSet.idleResource);
             UpdateVisualOffset();
             return;
         }
@@ -174,7 +174,7 @@ public sealed class PlayerMovement : MonoBehaviour
         string[] walkResources = directionSet.walkResources;
         if (walkResources == null || walkResources.Length == 0)
         {
-            renderer.sprite = ArtLibrary.Get(directionSet.idleResource);
+            spriteRenderer.sprite = ArtLibrary.Get(directionSet.idleResource);
             return;
         }
 
@@ -186,23 +186,23 @@ public sealed class PlayerMovement : MonoBehaviour
             walkFrame = (walkFrame + 1) % walkResources.Length;
         }
 
-        renderer.sprite = ArtLibrary.Get(walkResources[walkFrame]);
+        spriteRenderer.sprite = ArtLibrary.Get(walkResources[walkFrame]);
         UpdateVisualOffset();
     }
 
     private void UpdateVisualOffset()
     {
-        if (renderer != null && renderer.sprite != null)
+        if (spriteRenderer != null && spriteRenderer.sprite != null)
         {
-            renderer.transform.localPosition = new Vector3(0f, renderer.sprite.bounds.size.y * 0.5f, 0f);
+            spriteRenderer.transform.localPosition = new Vector3(0f, spriteRenderer.sprite.bounds.size.y * 0.5f, 0f);
         }
     }
 
     private void UpdateDepth()
     {
-        if (renderer != null)
+        if (spriteRenderer != null)
         {
-            renderer.sortingOrder = IsoMath.DepthOrder(GridPosition);
+            spriteRenderer.sortingOrder = IsoMath.DepthOrder(GridPosition);
         }
     }
 }
