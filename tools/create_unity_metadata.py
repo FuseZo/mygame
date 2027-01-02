@@ -304,7 +304,7 @@ def make_scene() -> None:
 def make_project_settings() -> None:
     (ROOT / "ProjectSettings").mkdir(exist_ok=True)
     (ROOT / "ProjectSettings" / "ProjectVersion.txt").write_text(
-        "m_EditorVersion: 6.3.0f1\nm_EditorVersionWithRevision: 6.3.0f1\n", encoding="utf-8")
+        "m_EditorVersion: 6000.3.0f1\n", encoding="utf-8")
     (ROOT / "ProjectSettings" / "TagManager.asset").write_text("""%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!78 &1
