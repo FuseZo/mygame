@@ -69,25 +69,26 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private static Vector2Int ReadDirection()
     {
-        // The keys form a diamond: W/Up=NW, D/Right=NE, S/Down=SE, A/Left=SW.
+        // Screen-relative controls. These grid diagonals project to screen
+        // up/right/down/left with the 64x32 isometric transform.
         if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow))
         {
-            return new Vector2Int(-1, 0);
+            return new Vector2Int(-1, -1); // Screen up.
         }
 
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
         {
-            return new Vector2Int(0, -1);
+            return new Vector2Int(1, -1); // Screen right.
         }
 
         if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
         {
-            return new Vector2Int(1, 0);
+            return new Vector2Int(1, 1); // Screen down.
         }
 
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
         {
-            return new Vector2Int(0, 1);
+            return new Vector2Int(-1, 1); // Screen left.
         }
 
         return Vector2Int.zero;
@@ -95,27 +96,29 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private static int DirectionIndex(Vector2Int direction)
     {
-        if (direction == new Vector2Int(-1, 0))
+        // Keep the supplied sprite sets associated with their original keys.
+        // Movement is screen-relative; the sprites remain the four supplied sets.
+        if (direction == new Vector2Int(-1, -1))
         {
-            return 0; // NorthWest, supplied column 0.
+            return 0; // W/Up: NorthWest sprite set.
         }
 
-        if (direction == new Vector2Int(0, -1))
+        if (direction == new Vector2Int(1, -1))
         {
-            return 1; // NorthEast, supplied column 1.
+            return 1; // D/Right: NorthEast sprite set.
         }
 
-        if (direction == new Vector2Int(0, 1))
+        if (direction == new Vector2Int(-1, 1))
         {
-            return 2; // SouthWest, supplied column 2.
+            return 2; // A/Left: SouthWest sprite set.
         }
 
-        if (direction == new Vector2Int(1, 0))
+        if (direction == new Vector2Int(1, 1))
         {
-            return 3; // SouthEast, supplied column 3.
+            return 3; // S/Down: SouthEast sprite set.
         }
 
-        throw new ArgumentOutOfRangeException(nameof(direction), direction, "Not an isometric direction");
+        throw new ArgumentOutOfRangeException(nameof(direction), direction, "Not a screen-relative movement direction");
     }
 
     private bool TryMove(Vector2 delta)

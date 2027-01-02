@@ -21,13 +21,15 @@ If your Hub offers a newer 6.3 patch, use that LTS patch. `ProjectSettings/Proje
 
 | Input | Action |
 | --- | --- |
-| `W` / Up | Move north-west |
-| `D` / Right | Move north-east |
-| `S` / Down | Move south-east |
-| `A` / Left | Move south-west |
+| `W` / Up | Move up on screen |
+| `D` / Right | Move right on screen |
+| `S` / Down | Move down on screen |
+| `A` / Left | Move left on screen |
 | `R` | Regenerate the world with the configured seed |
 | `F1` | Toggle verbose input/system logging |
 | `F2` | Run world diagnostics and write the result to the Console |
+
+Movement is screen-relative. On the isometric grid, these inputs follow diagonal grid axes so Elias moves straight up, right, down, or left on screen.
 
 The on-screen panel repeats the controls and shows the seed, map size, node count, and player grid position.
 
