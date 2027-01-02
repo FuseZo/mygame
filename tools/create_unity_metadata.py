@@ -359,7 +359,6 @@ TagManager:
     (ROOT / "Packages" / "manifest.json").write_text("""{
   "dependencies": {
     "com.unity.modules.imgui": "1.0.0",
-    "com.unity.modules.sprite": "1.0.0",
     "com.unity.modules.ui": "1.0.0"
   },
   "blocked": [],
