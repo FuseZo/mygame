@@ -15,7 +15,7 @@ The engine line in `sundered-crusade-world-and-agent-prompt.md` remains **Unity 
 3. Open `Assets/Scenes/Milestone1.unity`.
 4. Press **Play**. The scene creates the map, nodes, camera, and player at runtime; no external packages or asset downloads are needed.
 
-If your Hub offers a newer 6.3 patch, use that LTS patch. `ProjectSettings/ProjectVersion.txt` records the project baseline as `6000.3.0f1` (Unity's technical version for the 6.3 stream); Unity will write the exact installed patch and revision when you open it.
+The project is configured for Unity `6000.3.31f1` (Unity 6.3). If your Hub has a different installed 6.3 patch, select that Editor in Hub and update `ProjectSettings/ProjectVersion.txt` to match; the baseline in `tools/create_unity_metadata.py` should be updated as well so regeneration does not restore an older version.
 
 ## Controls
 
