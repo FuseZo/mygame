@@ -128,11 +128,24 @@ def make_palette() -> None:
     for name, values in groups.items():
         lines.extend(list_field(name, values, level=2))
     lines.append("  eliasDirections:")
-    directions = ["NorthWest", "NorthEast", "SouthWest", "SouthEast"]
-    for column, direction in enumerate(directions):
+    # Keep the supplied sets at their original indices for compatibility.
+    # Append the four cardinal sets as clearly marked draft art.
+    directions = [
+        ("NorthWest", "Art/Elias/elias_0", False),
+        ("NorthEast", "Art/Elias/elias_1", False),
+        ("SouthWest", "Art/Elias/elias_2", False),
+        ("SouthEast", "Art/Elias/elias_3", False),
+        ("North", "Art/Elias/elias_north_placeholder", True),
+        ("East", "Art/Elias/elias_east_placeholder", True),
+        ("South", "Art/Elias/elias_south_placeholder", True),
+        ("West", "Art/Elias/elias_west_placeholder", True),
+    ]
+    for direction, resource, placeholder in directions:
         lines.append(f"  - direction: {direction}")
-        lines.append(f"    idleResource: Art/Elias/elias_{column}_0")
-        lines.extend(list_field("walkResources", [f"Art/Elias/elias_{column}_{row}" for row in range(1, 6)], level=4))
+        lines.append(f"    idleResource: {resource}_0")
+        lines.extend(list_field(
+            "walkResources", [f"{resource}_{row}" for row in range(1, 6)], level=4))
+        lines.append(f"    placeholder: {1 if placeholder else 0}")
     write_asset(relative, lines)
 
 
@@ -304,7 +317,7 @@ def make_scene() -> None:
 def make_project_settings() -> None:
     (ROOT / "ProjectSettings").mkdir(exist_ok=True)
     (ROOT / "ProjectSettings" / "ProjectVersion.txt").write_text(
-        "m_EditorVersion: 6000.3.0f1\n", encoding="utf-8")
+        "m_EditorVersion: 6000.3.31f1\n", encoding="utf-8")
     (ROOT / "ProjectSettings" / "TagManager.asset").write_text("""%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!78 &1

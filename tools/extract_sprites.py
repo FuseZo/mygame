@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Extract the supplied preview sheets into point-filtered Unity resources.
+"""Extract supplied preview sheets and generate draft cardinal Elias frames.
 
-The source sheets have opaque preview backgrounds.  Only those known preview
-colors are keyed out; the artwork itself is not redrawn.  ImageMagick is used
-so this script has no Python package dependencies.
+The source sheets have opaque preview backgrounds. Only those known preview
+colors are keyed out; the supplied artwork itself is not redrawn. ImageMagick
+is used for extraction, and the companion generator writes clearly marked
+placeholder frames for the four cardinal Elias directions.
 """
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+
+if __package__:
+    from .generate_elias_placeholders import generate as generate_elias_placeholders
+else:
+    from generate_elias_placeholders import generate as generate_elias_placeholders
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "Assets" / "Resources" / "Art"
@@ -158,6 +164,7 @@ def main() -> None:
                      (PREVIEW_BG,), "50%", padding=2)
 
     # Elias preview cells are 192x256: exactly 4x the supplied 48x64 frames.
+    # Keep these 24 supplied frames as the four diagonal direction sets.
     for row in range(6):
         for column in range(4):
             extract_rect(ELIAS_SOURCE,
@@ -165,8 +172,11 @@ def main() -> None:
                          ART / "Elias" / f"elias_{column}_{row}.png",
                          ELIAS_BGS, "25%")
 
+    # Add 24 original, visibly tagged draft frames for North/East/South/West.
+    placeholder_count = generate_elias_placeholders()
     print(f"Extracted {len(TILES)} tiles, {len(decals)} decals, "
-          f"{len(NODES)} node sprites, and 24 Elias frames into {ART}")
+          f"{len(NODES)} node sprites, and {24 + placeholder_count} Elias frames "
+          f"(24 supplied + {placeholder_count} draft placeholders) into {ART}")
 
 
 if __name__ == "__main__":

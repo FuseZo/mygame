@@ -1,14 +1,14 @@
 using System;
 using UnityEngine;
 
-/// <summary>Four-direction isometric movement, collision, and supplied-sprite animation.</summary>
+/// <summary>Eight-direction isometric movement, collision, and Elias sprite animation.</summary>
 public sealed class PlayerMovement : MonoBehaviour
 {
     private Milestone1Config config;
     private WorldCollision collision;
     private SpriteRenderer spriteRenderer;
     private EliasDirectionSet directionSet;
-    private int directionIndex = 2;
+    private string directionName = "SouthWest";
     private int walkFrame;
     private float frameClock;
 
@@ -17,6 +17,8 @@ public sealed class PlayerMovement : MonoBehaviour
         : IsoMath.WorldToGrid(transform.position, config.tileWidth, config.tileHeight);
 
     public Vector2Int CurrentCell => Vector2Int.FloorToInt(GridPosition);
+
+    public string CurrentDirection => directionName;
 
     public void Initialize(Milestone1Config config, WorldCollision collision)
     {
@@ -34,7 +36,7 @@ public sealed class PlayerMovement : MonoBehaviour
         visual.transform.SetParent(transform, false);
         spriteRenderer = visual.AddComponent<SpriteRenderer>();
         spriteRenderer.sortingLayerName = "World";
-        SetDirection(2); // SouthWest: the supplied walking direction.
+        SetDirection("SouthWest"); // Keep the supplied base set for the initial pose.
         UpdateAnimation(false);
         UpdateDepth();
         GameLogger.Info($"Player spawned at grid {config.playerSpawn}");
@@ -47,18 +49,18 @@ public sealed class PlayerMovement : MonoBehaviour
             return;
         }
 
-        Vector2Int direction = ReadDirection();
+        Vector2Int gridDirection = ReadDirection();
         bool moving = false;
-        if (direction != Vector2Int.zero)
+        if (gridDirection != Vector2Int.zero)
         {
-            int requestedDirection = DirectionIndex(direction);
-            if (requestedDirection != directionIndex)
+            string requestedDirection = DirectionName(gridDirection);
+            if (requestedDirection != directionName)
             {
                 SetDirection(requestedDirection);
             }
 
             Vector2 worldDirection = IsoMath.GridToWorld(
-                new Vector2(direction.x, direction.y), config.tileWidth, config.tileHeight);
+                gridDirection, config.tileWidth, config.tileHeight);
             worldDirection.Normalize();
             moving = TryMove(worldDirection * config.playerMoveSpeed * Time.deltaTime);
         }
@@ -69,56 +71,109 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private static Vector2Int ReadDirection()
     {
-        // Screen-relative controls. These grid diagonals project to screen
-        // up/right/down/left with the 64x32 isometric transform.
-        if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow))
+        // Read screen axes first. This makes opposite keys cancel even when
+        // both a WASD key and its arrow-key alias are held at the same time.
+        bool up = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
+        bool right = Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
+        bool down = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+        bool left = Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow);
+        return DirectionFromScreen(up, right, down, left);
+    }
+
+    internal static Vector2Int DirectionFromScreen(bool up, bool right, bool down, bool left)
+    {
+        int horizontal = (right ? 1 : 0) - (left ? 1 : 0);
+        int vertical = (up ? 1 : 0) - (down ? 1 : 0);
+
+        // These vectors are the eight isometric grid directions. Adjacent
+        // screen keys combine to the corresponding diagonal grid direction.
+        if (vertical > 0)
         {
-            return new Vector2Int(-1, -1); // Screen up.
+            if (horizontal < 0)
+            {
+                return new Vector2Int(-1, 0); // W+A: screen up-left.
+            }
+
+            if (horizontal > 0)
+            {
+                return new Vector2Int(0, -1); // W+D: screen up-right.
+            }
+
+            return new Vector2Int(-1, -1); // W: screen up.
         }
 
-        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
+        if (vertical < 0)
         {
-            return new Vector2Int(1, -1); // Screen right.
+            if (horizontal > 0)
+            {
+                return new Vector2Int(1, 0); // S+D: screen down-right.
+            }
+
+            if (horizontal < 0)
+            {
+                return new Vector2Int(0, 1); // S+A: screen down-left.
+            }
+
+            return new Vector2Int(1, 1); // S: screen down.
         }
 
-        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
+        if (horizontal > 0)
         {
-            return new Vector2Int(1, 1); // Screen down.
+            return new Vector2Int(1, -1); // D: screen right.
         }
 
-        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
+        if (horizontal < 0)
         {
-            return new Vector2Int(-1, 1); // Screen left.
+            return new Vector2Int(-1, 1); // A: screen left.
         }
 
+        // A+D and W+S (including their arrow aliases) cancel to zero.
         return Vector2Int.zero;
     }
 
-    private static int DirectionIndex(Vector2Int direction)
+    internal static string DirectionName(Vector2Int direction)
     {
-        // Keep the supplied sprite sets associated with their original keys.
-        // Movement is screen-relative; the sprites remain the four supplied sets.
         if (direction == new Vector2Int(-1, -1))
         {
-            return 0; // W/Up: NorthWest sprite set.
+            return "North";
+        }
+
+        if (direction == new Vector2Int(0, -1))
+        {
+            return "NorthEast";
         }
 
         if (direction == new Vector2Int(1, -1))
         {
-            return 1; // D/Right: NorthEast sprite set.
+            return "East";
         }
 
-        if (direction == new Vector2Int(-1, 1))
+        if (direction == new Vector2Int(1, 0))
         {
-            return 2; // A/Left: SouthWest sprite set.
+            return "SouthEast";
         }
 
         if (direction == new Vector2Int(1, 1))
         {
-            return 3; // S/Down: SouthEast sprite set.
+            return "South";
         }
 
-        throw new ArgumentOutOfRangeException(nameof(direction), direction, "Not a screen-relative movement direction");
+        if (direction == new Vector2Int(0, 1))
+        {
+            return "SouthWest";
+        }
+
+        if (direction == new Vector2Int(-1, 1))
+        {
+            return "West";
+        }
+
+        if (direction == new Vector2Int(-1, 0))
+        {
+            return "NorthWest";
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(direction), direction, "Not an isometric direction");
     }
 
     private bool TryMove(Vector2 delta)
@@ -147,10 +202,10 @@ public sealed class PlayerMovement : MonoBehaviour
         return true;
     }
 
-    private void SetDirection(int index)
+    private void SetDirection(string direction)
     {
-        directionIndex = index;
-        directionSet = config.terrainPalette.GetEliasDirection(index);
+        directionName = direction;
+        directionSet = config.terrainPalette.GetEliasDirection(direction);
         walkFrame = 0;
         frameClock = 0f;
     }

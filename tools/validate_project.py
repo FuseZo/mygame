@@ -24,15 +24,34 @@ def png_size(path: Path) -> tuple[int, int]:
 
 
 def main() -> None:
-    expected_counts = {"Tiles": 41, "Decals": 18, "Nodes": 10, "Elias": 24}
+    expected_counts = {"Tiles": 41, "Decals": 18, "Nodes": 10, "Elias": 48}
     for folder, expected in expected_counts.items():
         actual = len(list((ASSETS / "Resources" / "Art" / folder).glob("*.png")))
         check(actual == expected, f"{folder}: expected {expected} PNGs, found {actual}")
 
     for path in (ASSETS / "Resources" / "Art" / "Tiles").glob("*.png"):
         check(png_size(path) == (64, 45), f"Tile must be 64x45: {path}")
-    for path in (ASSETS / "Resources" / "Art" / "Elias").glob("*.png"):
+    elias_folder = ASSETS / "Resources" / "Art" / "Elias"
+    for path in elias_folder.glob("*.png"):
         check(png_size(path) == (48, 64), f"Elias frame must be 48x64: {path}")
+
+    # Eight logical screen directions, with four supplied diagonal sets and
+    # four visibly tagged draft cardinal sets (six frames each).
+    directions = [
+        "NorthWest", "NorthEast", "SouthWest", "SouthEast",
+        "North", "East", "South", "West",
+    ]
+    palette_path = ASSETS / "Resources" / "Config" / "TerrainPalette.asset"
+    palette = palette_path.read_text(encoding="utf-8")
+    actual_directions = re.findall(r"^  - direction: ([A-Za-z]+)$", palette, re.M)
+    check(actual_directions == directions,
+          f"Elias palette must contain eight ordered directions, found {actual_directions}")
+    check(palette.count("placeholder: 1") == 4,
+          "Elias palette must mark exactly four cardinal placeholder sets")
+    for direction in ("north", "east", "south", "west"):
+        for frame in range(6):
+            path = elias_folder / f"elias_{direction}_placeholder_{frame}.png"
+            check(path.is_file(), f"Missing draft cardinal frame: {path}")
 
     # Resource paths are stored without extensions in ScriptableObjects.
     for asset in (ASSETS / "Resources" / "Config").rglob("*.asset"):
@@ -71,7 +90,7 @@ def main() -> None:
         sys.exit(1)
 
     print("PROJECT VALIDATION PASSED")
-    print("- 41 tiles, 18 decals, 10 node sprites, 24 Elias frames")
+    print("- 41 tiles, 18 decals, 10 node sprites, 48 Elias frames (8 directions)")
     print("- All resource paths and Unity GUID references resolve")
     print("- 20x20 map and 64x32 tile configuration confirmed")
     print("- Script metadata and basic C# structure confirmed")
