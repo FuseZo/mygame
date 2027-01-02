@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 636b26bb7a638ded26c63f1d9c40ff10, type: 3}
+  m_Name: TerrainPalette
+  m_EditorClassIdentifier:
+  ashTiles:
+  - Art/Tiles/ash_00
+  - Art/Tiles/ash_01
+  - Art/Tiles/ash_02
+  - Art/Tiles/ash_03
+  - Art/Tiles/ash_04
+  - Art/Tiles/ash_05
+  - Art/Tiles/ash_06
+  - Art/Tiles/ash_07
+  - Art/Tiles/ash_08
+  grassTiles:
+  - Art/Tiles/grass_00
+  - Art/Tiles/grass_01
+  - Art/Tiles/grass_02
+  - Art/Tiles/grass_03
+  - Art/Tiles/grass_04
+  - Art/Tiles/grass_05
+  - Art/Tiles/grass_06
+  - Art/Tiles/grass_07
+  rockTiles:
+  - Art/Tiles/rock_00
+  - Art/Tiles/rock_01
+  - Art/Tiles/rock_02
+  - Art/Tiles/rock_03
+  ashGrassTiles:
+  - Art/Tiles/ash_grass_00
+  - Art/Tiles/ash_grass_01
+  - Art/Tiles/ash_grass_02
+  - Art/Tiles/ash_grass_03
+  - Art/Tiles/ash_grass_04
+  - Art/Tiles/ash_grass_05
+  grassAshTiles:
+  - Art/Tiles/grass_ash_00
+  - Art/Tiles/grass_ash_01
+  - Art/Tiles/grass_ash_02
+  - Art/Tiles/grass_ash_03
+  ashRockTiles:
+  - Art/Tiles/ash_rock_00
+  - Art/Tiles/ash_rock_01
+  - Art/Tiles/ash_rock_02
+  rockAshTiles:
+  - Art/Tiles/rock_ash_00
+  - Art/Tiles/rock_ash_01
+  - Art/Tiles/rock_ash_02
+  grassRockTiles:
+  - Art/Tiles/grass_rock_00
+  - Art/Tiles/grass_rock_01
+  rockGrassTiles:
+  - Art/Tiles/rock_grass_00
+  - Art/Tiles/rock_grass_01
+  decals:
+  - Art/Decals/decal_00
+  - Art/Decals/decal_01
+  - Art/Decals/decal_02
+  - Art/Decals/decal_03
+  - Art/Decals/decal_04
+  - Art/Decals/decal_05
+  - Art/Decals/decal_06
+  - Art/Decals/decal_07
+  - Art/Decals/decal_08
+  - Art/Decals/decal_09
+  - Art/Decals/decal_10
+  - Art/Decals/decal_11
+  - Art/Decals/decal_12
+  - Art/Decals/decal_13
+  - Art/Decals/decal_14
+  - Art/Decals/decal_15
+  - Art/Decals/decal_16
+  - Art/Decals/decal_17
+  eliasDirections:
+  - direction: NorthWest
+    idleResource: Art/Elias/elias_0_0
+    walkResources:
+    - Art/Elias/elias_0_1
+    - Art/Elias/elias_0_2
+    - Art/Elias/elias_0_3
+    - Art/Elias/elias_0_4
+    - Art/Elias/elias_0_5
+  - direction: NorthEast
+    idleResource: Art/Elias/elias_1_0
+    walkResources:
+    - Art/Elias/elias_1_1
+    - Art/Elias/elias_1_2
+    - Art/Elias/elias_1_3
+    - Art/Elias/elias_1_4
+    - Art/Elias/elias_1_5
+  - direction: SouthWest
+    idleResource: Art/Elias/elias_2_0
+    walkResources:
+    - Art/Elias/elias_2_1
+    - Art/Elias/elias_2_2
+    - Art/Elias/elias_2_3
+    - Art/Elias/elias_2_4
+    - Art/Elias/elias_2_5
+  - direction: SouthEast
+    idleResource: Art/Elias/elias_3_0
+    walkResources:
+    - Art/Elias/elias_3_1
+    - Art/Elias/elias_3_2
+    - Art/Elias/elias_3_3
+    - Art/Elias/elias_3_4
+    - Art/Elias/elias_3_5

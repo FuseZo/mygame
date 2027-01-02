@@ -1,0 +1,205 @@
+using System;
+using UnityEngine;
+
+/// <summary>Four-direction isometric movement, collision, and supplied-sprite animation.</summary>
+public sealed class PlayerMovement : MonoBehaviour
+{
+    private Milestone1Config config;
+    private WorldCollision collision;
+    private SpriteRenderer renderer;
+    private EliasDirectionSet directionSet;
+    private int directionIndex = 2;
+    private int walkFrame;
+    private float frameClock;
+
+    public Vector2 GridPosition => config == null
+        ? Vector2.zero
+        : IsoMath.WorldToGrid(transform.position, config.tileWidth, config.tileHeight);
+
+    public Vector2Int CurrentCell => Vector2Int.FloorToInt(GridPosition);
+
+    public void Initialize(Milestone1Config config, WorldCollision collision)
+    {
+        this.config = config ?? throw new ArgumentNullException(nameof(config));
+        this.collision = collision ?? throw new ArgumentNullException(nameof(collision));
+        if (config.terrainPalette == null)
+        {
+            throw new InvalidOperationException("The config has no terrain palette.");
+        }
+
+        name = "Elias";
+        transform.position = IsoMath.GridToWorld(
+            config.playerSpawn, config.tileWidth, config.tileHeight);
+        var visual = new GameObject("EliasSprite");
+        visual.transform.SetParent(transform, false);
+        renderer = visual.AddComponent<SpriteRenderer>();
+        renderer.sortingLayerName = "World";
+        SetDirection(2); // SouthWest: the supplied walking direction.
+        UpdateAnimation(false);
+        UpdateDepth();
+        GameLogger.Info($"Player spawned at grid {config.playerSpawn}");
+    }
+
+    private void Update()
+    {
+        if (config == null || collision == null || renderer == null)
+        {
+            return;
+        }
+
+        Vector2Int direction = ReadDirection();
+        bool moving = false;
+        if (direction != Vector2Int.zero)
+        {
+            int requestedDirection = DirectionIndex(direction);
+            if (requestedDirection != directionIndex)
+            {
+                SetDirection(requestedDirection);
+            }
+
+            Vector2 worldDirection = IsoMath.GridToWorld(
+                new Vector2(direction.x, direction.y), config.tileWidth, config.tileHeight);
+            worldDirection.Normalize();
+            moving = TryMove(worldDirection * config.playerMoveSpeed * Time.deltaTime);
+        }
+
+        UpdateAnimation(moving);
+        UpdateDepth();
+    }
+
+    private static Vector2Int ReadDirection()
+    {
+        // The keys form a diamond: W/Up=NW, D/Right=NE, S/Down=SE, A/Left=SW.
+        if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow))
+        {
+            return new Vector2Int(-1, 0);
+        }
+
+        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
+        {
+            return new Vector2Int(0, -1);
+        }
+
+        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
+        {
+            return new Vector2Int(1, 0);
+        }
+
+        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
+        {
+            return new Vector2Int(0, 1);
+        }
+
+        return Vector2Int.zero;
+    }
+
+    private static int DirectionIndex(Vector2Int direction)
+    {
+        if (direction == new Vector2Int(-1, 0))
+        {
+            return 0; // NorthWest, supplied column 0.
+        }
+
+        if (direction == new Vector2Int(0, -1))
+        {
+            return 1; // NorthEast, supplied column 1.
+        }
+
+        if (direction == new Vector2Int(0, 1))
+        {
+            return 2; // SouthWest, supplied column 2.
+        }
+
+        if (direction == new Vector2Int(1, 0))
+        {
+            return 3; // SouthEast, supplied column 3.
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(direction), direction, "Not an isometric direction");
+    }
+
+    private bool TryMove(Vector2 delta)
+    {
+        if (delta.sqrMagnitude <= 0.000001f)
+        {
+            return true;
+        }
+
+        // Small substeps prevent tunneling through a node at low frame rates.
+        int steps = Mathf.Max(1, Mathf.CeilToInt(delta.magnitude / (config.tileWidth * 0.08f)));
+        Vector2 step = delta / steps;
+        for (int index = 0; index < steps; index++)
+        {
+            Vector2 next = new Vector2(transform.position.x, transform.position.y) + step;
+            Vector2 grid = IsoMath.WorldToGrid(next, config.tileWidth, config.tileHeight);
+            if (!collision.CanStandAt(grid, config.playerCollisionRadius))
+            {
+                GameLogger.Info($"Collision blocked player at grid {grid}");
+                return false;
+            }
+
+            transform.position = new Vector3(next.x, next.y, 0f);
+        }
+
+        return true;
+    }
+
+    private void SetDirection(int index)
+    {
+        directionIndex = index;
+        directionSet = config.terrainPalette.GetEliasDirection(index);
+        walkFrame = 0;
+        frameClock = 0f;
+    }
+
+    private void UpdateAnimation(bool moving)
+    {
+        if (directionSet == null || renderer == null)
+        {
+            return;
+        }
+
+        if (!moving)
+        {
+            walkFrame = 0;
+            frameClock = 0f;
+            renderer.sprite = ArtLibrary.Get(directionSet.idleResource);
+            UpdateVisualOffset();
+            return;
+        }
+
+        string[] walkResources = directionSet.walkResources;
+        if (walkResources == null || walkResources.Length == 0)
+        {
+            renderer.sprite = ArtLibrary.Get(directionSet.idleResource);
+            return;
+        }
+
+        frameClock += Time.deltaTime;
+        float frameDuration = 1f / Mathf.Max(0.1f, config.playerAnimationFramesPerSecond);
+        while (frameClock >= frameDuration)
+        {
+            frameClock -= frameDuration;
+            walkFrame = (walkFrame + 1) % walkResources.Length;
+        }
+
+        renderer.sprite = ArtLibrary.Get(walkResources[walkFrame]);
+        UpdateVisualOffset();
+    }
+
+    private void UpdateVisualOffset()
+    {
+        if (renderer != null && renderer.sprite != null)
+        {
+            renderer.transform.localPosition = new Vector3(0f, renderer.sprite.bounds.size.y * 0.5f, 0f);
+        }
+    }
+
+    private void UpdateDepth()
+    {
+        if (renderer != null)
+        {
+            renderer.sortingOrder = IsoMath.DepthOrder(GridPosition);
+        }
+    }
+}

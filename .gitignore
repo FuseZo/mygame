@@ -1,0 +1,14 @@
+# Unity generated state
+Library/
+Temp/
+Logs/
+obj/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.userprefs
+
+# Local tool caches
+__pycache__/
+*.pyc
